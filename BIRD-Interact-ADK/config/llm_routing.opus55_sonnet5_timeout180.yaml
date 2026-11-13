@@ -1,0 +1,8 @@
+# Modified-harness Opus 5.5 agent / Sonnet 5 simulator (2026-11-13): the same 180 s per-request timeout the Sonnet 5 / Sonnet 5
+# runs used (config/llm_routing.anthropic_timeout180.yaml explains why), applied to both model strings.
+# Selected by LLM_ROUTING_FILE; the runner copies the resolved entry into each results file's deviations.
+routes:
+  anthropic/claude-opus-5-5:
+    timeout: 180
+  anthropic/claude-sonnet-5:
+    timeout: 180
