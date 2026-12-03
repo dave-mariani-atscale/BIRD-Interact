@@ -1,0 +1,96 @@
+run	task_id	category	sonnet_asked_p2	opus_asked_p2	sonnet_saw_right_answer	evidence
+1	cold_chain_pharma_compliance_3	output_columns_or_shape	yes	yes	no	Opus output risk,category,shipment_count,pct (unrounded, NULL risk group kept); Sonnet dropped the count column and filtered NULL route risk; resubmitted near-identical SQL; which difference mattered is not separable
+1	cross_border_16	output_columns_or_shape	no	no	partial	Opus first failed with volume+classification columns then passed with Profile Trace+DSI only; Sonnet submitted the same 4 columns as Opus's failing try (hardcoded DSI); scalar-subquery attempt errored
+1	crypto_exchange_8	budget_exhausted_before_p2	no	no	n/a	Sonnet entered p2 with -1 coins; no p2 calls. Opus passed first submit
+1	disaster_relief_12	output_columns_or_shape	no	no	partial	Opus returned Transport Registry + Vehicle Break Rate; Sonnet submitted Registry only (it had previewed both columns with LIMIT 5)
+1	exchange_traded_funds_3	budget_exhausted_before_p2	no	no	n/a	Sonnet entered p2 with -1 coins; no p2 calls
+1	fake_account_2	submission_errored	no	no	no	Sonnet had 1.0 coin; single blind submit MAX() over dimension attribute rejected by engine (also used non-max session column); Opus used Maximum Average Session Duration measure
+1	households_4	submission_errored	no	no	no	Sonnet had 2.0 coins; single blind submit compared text Urban Zone flag to integer 1 -> type error; Opus COUNT DISTINCT House Number with Urban Zone=Yes and Cable Status=Available
+1	households_5	column_or_measure_variant	no	no	no	Sonnet used "Income Bracket" (30); Opus used "Income Bracket (As Recorded)" (28)
+1	hulushows_10	column_or_measure_variant	no	no	no	Sonnet (1 coin, blind) used Tier HTML5 Media Total/Tier HTML5 Depth Index; Opus used Total Tier HTML5 Media/Total Tier HTML5 Depth
+1	hulushows_13	ordering_ties_or_limit	no	no	no	Sonnet tried 3 flag forms, all ordered by Content ID; Opus ordered by Videos Total DESC (same flag form as Sonnet try 1); Sonnet p1 with its ID/filter passed, so ordering is the likely difference
+1	hulushows_16	string_list_order	no	no	no	Opus STRING_AGG of tier types in alphabetical order; Sonnet lists unsorted, then Tier Key order, then CASE-concat, never alphabetical
+1	hulushows_2	missed_clarification	no	yes	no	Opus asked shape (one row per show, combined list) and sorted list passed after unsorted failed; Sonnet submitted per (show,tier) rows twice, then 1-arg STRING_AGG errored
+1	insider_trading_4	budget_exhausted_before_p2	no	no	n/a	Sonnet entered p2 with -1 coins; no p2 calls
+1	labor_certification_applications_1	filter_or_population	no	no	no	Opus added Processing Days IS NOT NULL to the measure query; Sonnet never did; final submit repeated an already-rejected SQL
+1	labor_certification_applications_4	column_or_measure_variant	no	no	no	Sonnet switched to Job Title / Certified Applications; Opus kept SOC Occupation Title / Applications from phase 1
+1	mental_health_10	column_or_measure_variant	no	yes	no	Opus recomputed Engagement-Adherence Score as (Therapy Engagement NC-zero + 3*Adherence)/2 after asking twice; Sonnet submitted the model EAS column (1.25) 4 times with rounding variants
+1	museum_artifact_18	budget_exhausted_before_p2	no	no	n/a	Sonnet entered p2 with -1 coins; no p2 calls
+1	organ_transplant_19	budget_exhausted_before_p2	no	no	n/a	Sonnet entered p2 with -1 coins; no p2 calls
+1	organ_transplant_3	other	no	no	no	Bucket 20 has one match with unknown life support: Opus 0.0 failed, NULL passed; Sonnet returned 0.00 via COALESCE and used the Advanced Life Support flag
+1	organ_transplant_8	dropped_p1_context	no	no	no	Sonnet (0.5 coin, blind) dropped phase-1 Match Status=Completed filter; Opus kept it
+1	planets_data_11	rounding	no	no	yes	Sonnet saw unrounded 5608.083 then submitted ROUND->integer; Opus submitted unrounded and passed
+1	planets_data_7	grain_or_dedup	no	no	no	Opus averaged at planet grain (1.7387); Sonnet deduped to host star (1.7842) and then switched to star-level measure
+1	polar_equipment_16	filter_or_population	no	no	likely	Sonnet added Maker Name IS NOT NULL at submit; its unfiltered run_query showed the same top rows as Opus
+1	polar_equipment_9	budget_exhausted_before_p2	no	no	n/a	Sonnet entered p2 with -1 coins; no p2 calls
+1	reverse_logistics_1	ordering_ties_or_limit	no	no	no	"ranked the same": Opus ordered by Total Return Cost DESC; Sonnet ordered by Return Case and tried rounding/column-order variants
+1	reverse_logistics_5	column_or_measure_variant	no	yes	no	Opus used Processing Site Count measure (asked column order); Sonnet focused that column but never used it, spent coins on explore, final submit errored on conformance
+1	reverse_logistics_6	rounding	no	no	no	Sonnet CAST to numeric(18,1) (string 52.0 etc.); Opus unrounded ratio*100 passed
+1	robot_fault_prediction_4	missed_clarification	no	yes	no	Opus asked label text -> Warning Active/No Warning CASE; Sonnet submitted raw warning column with only 2 columns
+1	solar_panel_13	missed_clarification	no	yes	no	Opus asked how to pick among tied 5-claim plants (worst ratio) and added Warranty Claim Risk=Yes; Sonnet picked SP1147 by key
+1	solar_panel_16	grain_or_dedup	no	no	no	Opus deduped to Plant Record before AVG; Sonnet averaged the raw dimension at model grain
+1	solar_panel_2	budget_exhausted_before_p2	no	yes	n/a	Sonnet entered p2 with -1 coins; no p2 calls
+1	solar_panel_5	budget_exhausted_before_p2	no	no	n/a	Sonnet entered p2 with -1 coins; no p2 calls
+1	sports_events_11	rounding	no	no	no	Sonnet ROUND -> 8 (twice); Opus unrounded 7.525 passed
+1	sports_events_9	filter_or_population	yes	no	no	Top driver (key 830) has blank name; Opus kept him (NULL full name); Sonnet filtered TRIM(Driver)<>'' and returned Carlos Sainz
+1	virtual_idol_12	dropped_p1_context	no	yes	no	Sonnet dropped phase-1 Social Butterfly population and kept NULL loyalty rows; Opus asked and dropped NULL loyalty
+1	virtual_idol_2	output_columns_or_shape	no	no	no	Sonnet (2 coins, blind) submitted exactly Opus's failed first try; Opus passed by adding COUNT(DISTINCT Fan ID)
+2	cold_chain_pharma_compliance_3	output_columns_or_shape	yes	no	partial	Sonnet run_query had count + rounded pct; submit dropped count and filtered NULL risk; Opus kept count, unrounded, NULL group
+2	crypto_exchange_11	grain_or_dedup	no	no	yes	Sonnet first query = Opus answer (5 position rows); then collapsed to one row per user (2 rows) and submitted that
+2	cybermarket_pattern_1	ordering_ties_or_limit	no	no	no	Tie at MRS 0.004: Opus broke tie by code DESC; Sonnet LIMIT 1 without tie-break (MK5373), then plain MRS variant
+2	exchange_traded_funds_14	missed_clarification	no	yes	no	Opus asked twice, used IR (Total Return Basis)*consistency/100 excluding NULLs; Sonnet submitted model CAIR measures (<=50 and <50)
+2	exchange_traded_funds_3	string_list_order	no	no	no	Opus tickers alphabetical via grouped subquery; Sonnet tickers unsorted, final changed separator to ","
+2	fake_account_24	column_or_measure_variant	no	no	no	Opus: Average Member CIS (Missing As Zero) + hand-computed median at account/cluster grain; Sonnet: Average CIS measures + model median measures
+2	households_5	column_or_measure_variant	no	no	no	Sonnet again used "Income Bracket", then Household Count with Tenure Type=Owned (41); Opus "Income Bracket (As Recorded)"
+2	hulushows_13	ordering_ties_or_limit	yes	no	no	Same as r1: Sonnet verified flag equals Large-Scale Title, asked column position, but kept ORDER BY Content ID; Opus ORDER BY Videos Total DESC
+2	hulushows_16	string_list_order	no	no	yes	Sonnet run_query step 9 produced alphabetical lists; it submitted Tier Key order instead
+2	insider_trading_2	budget_exhausted_before_p2	no	no	n/a	Sonnet entered p2 with -1 coins; no p2 calls (Opus survived 2 DB-recovery errors)
+2	labor_certification_applications_1	filter_or_population	yes	no	no	Sonnet asked about the count population but never added Processing Days IS NOT NULL; Opus did
+2	labor_certification_applications_20	column_or_measure_variant	no	yes	no	Opus switched Worker Positions -> Applications after first failure; Sonnet used Worker Positions
+2	mental_health_10	column_or_measure_variant	no	no	no	Opus used computed EAS (1.0); Sonnet submitted model EAS (1.25) 3 times
+2	planets_data_7	grain_or_dedup	no	no	yes	Sonnet step 7 planet-grain AVG = 1.7387 (Opus answer); it submitted a star-dedup IN-subquery that errored
+2	polar_equipment_10	column_or_measure_variant	no	yes	unclear	Opus passed with Vehicle Performance Composite (VPC) + asked thresholds; Sonnet submitted Speed-Converted variant; its VPC+safe-flag preview may match
+2	polar_equipment_16	filter_or_population	yes	no	likely	Sonnet asked (kept missing-as-zero score) but added Maker Name IS NOT NULL; unfiltered step 2 matched Opus top rows
+2	reverse_logistics_1	ordering_ties_or_limit	no	no	no	Same as r1: ordered by Return Case not TRC rank; rounding variants
+2	reverse_logistics_6	rounding	no	no	yes	Sonnet step 1 returned unrounded values = Opus; submitted CAST numeric(10,1)
+2	robot_fault_prediction_4	missed_clarification	no	yes	no	Opus asked label text; Sonnet submitted raw warning column (and Robot-ID variants)
+2	solar_panel_13	ordering_ties_or_limit	no	no	no	Tied 5-claim plants: Opus took max ratio (SP3459, 1.110, memory correction); Sonnet picked SP3087 (0.616)
+2	solar_panel_7	grain_or_dedup	no	no	yes	Sonnet steps 3 and 6 = 0.10186 (Opus answer, Plant Record grain); submitted raw AVG 0.1077 twice incl. a resubmit
+2	sports_events_4	submission_errored	no	no	no	Sonnet had 3 coins; single blind submit MAX() over dimension rejected by engine; Opus join of P1/P2 durations
+2	sports_events_9	grain_or_dedup	yes	no	no	Sonnet grouped by Driver Name measure (blank names merged) -> Sainz; Opus grouped by Driver Key -> key 830 NULL name
+2	virtual_idol_12	dropped_p1_context	no	no	no	Sonnet dropped Social Butterfly population; Opus kept it plus Loyalty NOT NULL
+2	virtual_idol_19	missed_clarification	no	yes	no	Opus asked; user wanted one true/false indicator; Sonnet listed nicknames with flags
+2	virtual_idol_2	output_columns_or_shape	no	no	partial	Opus included fan_count; Sonnet had the averages (no count), then switched to Spend Per Membership Month
+3	cold_chain_pharma_compliance_18	budget_exhausted_before_p2	no	no	n/a	Sonnet entered p2 with -1 coins; no p2 calls
+3	cold_chain_pharma_compliance_3	output_columns_or_shape	yes	no	likely	Sonnet step 2 had count + unrounded pct + NULL-group join (Opus shape); submit dropped count, rounded, filtered NULL risk
+3	cold_chain_pharma_compliance_4	filter_or_population	yes	yes	no	Opus restricted to OTDP IS NOT NULL so count=73 not 85; Sonnet used Shipment Count measure over all rows
+3	cross_border_9	missed_clarification	no	yes	no	Opus asked for DFRS formula and computed it; Sonnet used model DFRS column
+3	cybermarket_pattern_1	ordering_ties_or_limit	no	no	no	Tie at MRS0 0.004: Opus code DESC; Sonnet submitted plain MRS (MK8752) twice
+3	cybermarket_pattern_5	ordering_ties_or_limit	no	yes	no	Opus passed only after tie-break Transaction Code DESC; Sonnet used RANK then ROW_NUMBER with code ASC
+3	disaster_relief_9	ordering_ties_or_limit	no	yes	no	Opus top-3 by GSI DESC NULLS FIRST (Postgres default) on Coordination Record; Sonnet NULLS LAST
+3	exchange_traded_funds_14	column_or_measure_variant	no	no	no	Opus IR (Total Return Basis)*consistency/100; Sonnet model CAIR measures
+3	fake_account_24	column_or_measure_variant	no	no	no	Same as r2: Sonnet tried Average CIS / CIS median measure pairs; never Average Member CIS + computed median
+3	households_5	column_or_measure_variant	no	no	no	Sonnet "Income Bracket" + Owner Occupied (41); Opus "Income Bracket (As Recorded)"
+3	hulushows_13	ordering_ties_or_limit	no	no	no	Same as r1/r2: ordering by Content ID vs Videos Total DESC
+3	insider_trading_2	dropped_p1_context	no	no	yes	Sonnet step 4 with p1 filters gave 1 / 1176.00 (Opus answer); submitted High SDLR flag only (2 trades)
+3	insider_trading_M_10	output_columns_or_shape	no	yes	partial	Opus passed with Trade Record+Instrument+Trader; Sonnet submitted Instrument+Trader only (memory showed that rejected)
+3	labor_certification_applications_1	filter_or_population	no	no	no	Sonnet: Applications measure, then raw recompute at distinct-value grain; never Processing Days IS NOT NULL on measures
+3	labor_certification_applications_17	unclear	no	no	no	Sonnet 2 coins, blind; SQL equals Opus except GROUP BY also lists Applications measure; cause not visible
+3	labor_certification_applications_20	column_or_measure_variant	no	no	no	Opus had memory correction Worker Positions -> Applications; Sonnet used Worker Positions 3 times
+3	labor_certification_applications_6	missed_clarification	yes	yes	no	Opus asked: NAICS 541511 scope and tier labels/cutoffs; Sonnet asks got out-of-scope, used Level IV and Premium tiers
+3	mental_health_10	column_or_measure_variant	no	no	no	Same EAS issue: Sonnet submitted model EAS with/without rounding; Opus computed formula
+3	museum_artifact_8	missed_clarification	no	yes	no	Opus asked; user redefined Over Exposure (Medium/High sensitivity with a reading); Sonnet thresholds -> empty set
+3	organ_transplant_14	filter_or_population	no	no	no	Opus volume top-10 used no Completed/HLA filters; Sonnet kept them in volume subquery
+3	organ_transplant_7	grain_or_dedup	no	no	no	Sonnet (0.5 coin, blind) summed at Recipient grain with Missing-As-Zero; Opus at Match grain with Missing-As-Null (probable cause)
+3	polar_equipment_10	column_or_measure_variant	yes	no	no	Opus passed with VPC column + thresholds; Sonnet used Speed-Converted variant (thresholds or safe flag)
+3	polar_equipment_16	filter_or_population	no	no	likely	Sonnet step 1 unfiltered matched Opus top rows; submitted Maker IS NOT NULL then PTEC variant
+3	reverse_logistics_1	ordering_ties_or_limit	no	no	no	Same as r1/r2: Return Case order, not TRC rank
+3	robot_fault_prediction_3	missed_clarification	yes	yes	no	Opus asked ordering (cycles DESC, error DESC) after failing; Sonnet ordered by error only
+3	robot_fault_prediction_4	missed_clarification	yes	yes	no	Opus asked label text; Sonnet asked column position, submitted raw / COALESCE No values
+3	robot_fault_prediction_7	missed_clarification	no	yes	no	Opus asked labels (Thermal Anomaly/Normal) and columns (Robot + label); Sonnet raw flag with 5 columns
+3	solar_panel_13	ordering_ties_or_limit	no	no	no	Tied 5-claim plants: Opus max ratio (SP3459); Sonnet label ASC tie-break (SP3087)
+3	sports_events_11	rounding	no	no	no	Sonnet ROUND -> 8; Opus unrounded 7.525
+3	sports_events_9	filter_or_population	no	no	partial	Sonnet step 1 found the right driver (13.17, 18) then filtered blank names -> Sainz
+3	virtual_idol_12	filter_or_population	no	no	no	Sonnet first submit = Opus minus Loyalty Points IS NOT NULL; later dropped Social Butterfly and used Points Balance
+3	virtual_idol_19	output_columns_or_shape	no	no	no	Opus returned single any-high-churn indicator (no ask this run); Sonnet listed nicknames with flags
+3	virtual_idol_2	output_columns_or_shape	no	no	yes	Sonnet step 4 had avg + count = Opus; it submitted the no-count query
