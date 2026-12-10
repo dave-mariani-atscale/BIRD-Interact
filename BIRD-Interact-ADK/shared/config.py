@@ -35,6 +35,10 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 LEADERBOARD_USER_SIM_MODELS = {
     "haiku": "anthropic/claude-haiku-4-5-20251001",
     "gpt4o": "openai/gpt-4o",
+    # GPT-6.2-sol as its own simulator, as openJiuwen DataSwarm ran (board entry
+    # 2026-11-30). The board now lists custom simulators in its User Simulator column;
+    # a run on this track is comparable only to entries with the same simulator.
+    "gpt62sol": "openai/gpt-6.2-sol",
 }
 
 #: Default track when LEADERBOARD_TRACK is unset - the board our existing tabs

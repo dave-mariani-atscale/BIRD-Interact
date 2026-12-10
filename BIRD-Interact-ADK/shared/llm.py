@@ -72,6 +72,23 @@ except ImportError:
     # Drop unsupported params instead of erroring, per LiteLLM's own guidance.
     litellm.drop_params = True
 
+    # GPT-6.x reasoning models take the same request shape as GPT-5: they reject
+    # max_tokens (max_completion_tokens only) and any temperature but the default.
+    # litellm (1.91.5 here, 1.93.0 too) recognises that shape only by the name
+    # "gpt-5", so a GPT-6 call sent max_tokens/temperature=0 and got a 400. Give
+    # GPT-6 names the GPT-5 transformation, so a GPT-6 run is treated exactly as
+    # our GPT-5 runs were (max_tokens mapped, temperature dropped).
+    try:
+        from litellm.llms.openai.chat.gpt_5_transformation import OpenAIGPT5Config as _GPT5
+        _is_gpt5 = _GPT5.is_model_gpt_5_model.__func__
+
+        def _is_gpt5_or_6(cls, model: str) -> bool:
+            return _is_gpt5(cls, model) or model.split("/")[-1].startswith("gpt-6")
+
+        _GPT5.is_model_gpt_5_model = classmethod(_is_gpt5_or_6)
+    except Exception:  # a litellm without the class needs no shim
+        pass
+
     def call_llm(messages: list, model_name: str = None, temperature: float = 0, max_tokens: int = 1024) -> str:
         """Call LLM via LiteLlm. Retries on rate limit / transient errors."""
         import litellm
