@@ -3,6 +3,9 @@
 # In each, the BIRD agent hands every question to a Cortex Agent grounded in the task database's Cortex Sense
 # context and submits the SQL that agent ran; they differ only in what the scenario's role can read:
 #
+#   0 | cortex-raw                 : BASELINE, a Cortex Agent on raw data with NO ontology (sf_cortex_no_ontology,
+#                                    role BIRD_S1, bound to the empty context BIRD_BENCH_NO_ONTOLOGY, which is
+#                                    there only so the platform gives the agent SQL execution)
 #   1 | cortex-sense-raw           : Cortex Sense on raw data, no Semantic Views   (backend sf_cortex_sense_raw,
 #                                    role BIRD_S1: the 244 base tables of BIRD_BENCH)
 #   2 | cortex-sense-coco-views    : Cortex Sense + Cortex Code-generated Semantic Views (sf_cortex_sense_coco_views,
@@ -27,7 +30,7 @@ export PYTHONPATH="$PWD"
 unset LEADERBOARD_MODE LEADERBOARD_AGENT_MODEL LEADERBOARD_TRACK LLM_ROUTING_FILE BIRD_LLM_DUMP_DIR SYSTEM_AGENT_MAX_TOKENS DISABLE_AGGREGATES
 export ENVIRONMENT_BACKENDS_FILE=config/environment_backends.snowflake_vs_0910.yaml
 PY=.venv-adk/bin/python
-SCEN="${1:?usage: run_snowflake_scenario.sh <1|2|3|cortex-sense-raw|cortex-sense-coco-views|cortex-sense-atscale-views|smoke>}"
+SCEN="${1:?usage: run_snowflake_scenario.sh <0|1|2|3|cortex-raw|cortex-sense-raw|cortex-sense-coco-views|cortex-sense-atscale-views|smoke>}"
 if [ "$SCEN" = smoke ]; then BACKEND=sf_cortex_sense_smoke; LABEL="Wiring test (build role, not a scored run)"
 else
   BACKEND=$($PY -c "from shared.environment_backends import resolve_snowflake_scenario as r; print(r('$SCEN'))") || exit 2
@@ -109,11 +112,19 @@ probe = sf.execute("SELECT SYSTEM$CORTEX_AGENT_CORTEX_CONTEXT('{\"request_struct
 assert not probe.error, f"REFUSING: the role cannot query its Cortex Sense context: {probe.error}"
 docs = json.loads(probe.rows[0][0])["response_structured"].get("documents") or []
 print(f"  context lookup ({d0['context']}):", len(docs), "documents")
-assert docs, "REFUSING: the Cortex Sense lookup returned no documents for this role"
+empty = bool(d0.get("empty_context"))
+if empty:   # the baseline: one context for every database, and it must hold nothing
+    assert {get_domain_config(b, d)["context"] for d in doms} == {d0["context"]}, "REFUSING: the baseline uses ONE empty context"
+    assert not docs, f"REFUSING: the baseline's context is not empty ({len(docs)} documents)"
+else:
+    assert docs, "REFUSING: the Cortex Sense lookup returned no documents for this role"
 body = request_body(d0, [{"role": "user", "content": [{"type": "text", "text": f"In the {d0['catalog']}.{d0['schema']} database: which table has the most rows? Answer with one query."}]}])
 turn = parse_response(asyncio.run(_run_with_retry(settings.snowflake_host.rstrip('/'), resolve_token(d0.get('token_env')), body)))
 print("  agent run:", len(turn["context_docs"]), "context documents,", len(turn["sql_items"]), "statement(s),", len(turn["answer"]), "chars of answer")
 assert turn["answer"] or turn["sql_items"], "REFUSING: the inline Cortex agent returned nothing for this role"
+if empty:
+    assert not turn["context_docs"], "REFUSING: the baseline agent received context documents"
+    assert turn["sql_items"], "REFUSING: the baseline agent ran no SQL (system_execute_sql missing?)"
 PYEOF
 
 step "services"

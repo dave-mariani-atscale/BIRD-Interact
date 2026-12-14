@@ -52,11 +52,14 @@ def load_backends() -> Dict[str, Any]:
 #: dbx_metric_views (Metric Views + 3rd-party agent) and dbx_genie_space (Metric Views + Genie space).
 #: Runs before the consolidation were numbered 3 (now 3), 4 (now 1) and 5 (now 2).
 DATABRICKS_SCENARIOS = {
+    # 0 (2026-12-14): the baseline, Genie WITHOUT the Genie Ontology: a Genie space over the base tables.
+    "0": "dbx_genie_space_raw", "genie-space-raw": "dbx_genie_space_raw",
     "1": "dbx_genie_ontology_no_mv", "genie-one-raw": "dbx_genie_ontology_no_mv",
     "2": "dbx_genie_ontology_genie_mv", "genie-one-genie-views": "dbx_genie_ontology_genie_mv",
     "3": "dbx_genie_ontology", "genie-one-atscale-views": "dbx_genie_ontology",
 }
 DATABRICKS_SCENARIO_LABELS = {
+    "dbx_genie_space_raw": "Scenario 0 (baseline): Genie space on raw data, no Genie Ontology, no Metric Views",
     "dbx_genie_ontology_no_mv": "Scenario 1: Genie One on raw data (no Metric Views)",
     "dbx_genie_ontology_genie_mv": "Scenario 2: Genie One + Genie-generated Metric Views",
     "dbx_genie_ontology": "Scenario 3: Genie One + AtScale-generated Metric Views",
@@ -73,11 +76,14 @@ DATABRICKS_SCENARIO_LABELS = {
 #:   2 cortex-sense-coco-views     : Cortex Sense + the Semantic Views Cortex Code authored (role BIRD_S2).
 #:   3 cortex-sense-atscale-views  : Cortex Sense + Semantic Views generated from the AtScale SML models (role BIRD_S3).
 SNOWFLAKE_SCENARIOS = {
+    # 0 (2026-12-14): the baseline, a Cortex Agent WITHOUT a Cortex Sense context for the database.
+    "0": "sf_cortex_no_ontology", "cortex-raw": "sf_cortex_no_ontology",
     "1": "sf_cortex_sense_raw", "cortex-sense-raw": "sf_cortex_sense_raw",
     "2": "sf_cortex_sense_coco_views", "cortex-sense-coco-views": "sf_cortex_sense_coco_views",
     "3": "sf_cortex_sense_atscale_views", "cortex-sense-atscale-views": "sf_cortex_sense_atscale_views",
 }
 SNOWFLAKE_SCENARIO_LABELS = {
+    "sf_cortex_no_ontology": "Scenario 0 (baseline): Cortex Agent on raw data, no Cortex Sense context, no Semantic Views",
     "sf_cortex_sense_raw": "Scenario 1: Cortex Sense on raw data (no Semantic Views)",
     "sf_cortex_sense_coco_views": "Scenario 2: Cortex Sense + Cortex Code-generated Semantic Views",
     "sf_cortex_sense_atscale_views": "Scenario 3: Cortex Sense + AtScale-generated Semantic Views",
@@ -89,7 +95,7 @@ def resolve_snowflake_scenario(value: str) -> str:
     key = str(value).strip().lower()
     if key not in SNOWFLAKE_SCENARIOS:
         raise ValueError(f"unknown Snowflake scenario {value!r}; use one of "
-                         + ", ".join(sorted(k for k in SNOWFLAKE_SCENARIOS if not k.isdigit())) + " or 1-3")
+                         + ", ".join(sorted(k for k in SNOWFLAKE_SCENARIOS if not k.isdigit())) + " or 0-3")
     return SNOWFLAKE_SCENARIOS[key]
 
 
@@ -104,7 +110,7 @@ def resolve_databricks_scenario(value: str) -> str:
     key = str(value).strip().lower()
     if key not in DATABRICKS_SCENARIOS:
         raise ValueError(f"unknown Databricks scenario {value!r}; use one of "
-                         + ", ".join(sorted(k for k in DATABRICKS_SCENARIOS if not k.isdigit())) + " or 1-3")
+                         + ", ".join(sorted(k for k in DATABRICKS_SCENARIOS if not k.isdigit())) + " or 0-3")
     return DATABRICKS_SCENARIOS[key]
 
 

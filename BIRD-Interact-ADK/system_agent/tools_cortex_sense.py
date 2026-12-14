@@ -89,14 +89,18 @@ def request_body(domain: Dict[str, Any], messages: List[Dict[str, Any]]) -> Dict
     """The inline agent: one cortex_sense tool bound to the database's context. The tool's
     warehouse is also what the auto-created system_execute_sql runs on."""
     name = f"{domain['schema'].lower()}_context"
+    description = (f"Business context for the {domain['catalog']}.{domain['schema']} database: its tables, "
+                   "columns, their meanings and how they relate.")
+    if domain.get("empty_context"):
+        # The no-ontology baseline (sf_cortex_no_ontology): the context indexes nothing. It is attached
+        # only because the platform adds system_execute_sql to an agent that has a cortex_sense tool and
+        # to no other (a tool-less agent cannot run SQL; the SQL tool cannot be declared by itself).
+        name = "context"
+        description = "Cortex Sense context lookup. No business context has been built for this database: the context is empty."
     return {
         "models": {"orchestration": domain.get("agent_model") or "auto"},
         "messages": messages,
-        "tools": [{"tool_spec": {
-            "type": "cortex_sense", "name": name,
-            "description": (f"Business context for the {domain['catalog']}.{domain['schema']} database: its tables, "
-                            "columns, their meanings and how they relate."),
-        }}],
+        "tools": [{"tool_spec": {"type": "cortex_sense", "name": name, "description": description}}],
         "tool_resources": {name: {
             "context_name": domain["context"],
             "execution_environment": {"type": "warehouse", "warehouse": settings.snowflake_warehouse},

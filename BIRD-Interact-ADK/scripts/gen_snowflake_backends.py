@@ -49,18 +49,31 @@ def instruction_for(views):
                                            f'BIRD_SENSE.{views}_<DATABASE>: <the user\'s question>"')
 
 
-def backend(name, comment, role, token_env, views=None, context_suffix=""):
+SENSE_INTRO = "a Cortex Agent grounded in the Cortex Sense context of the user's database -"
+BARE_INTRO = "a Cortex Agent with SQL access to the user's database and no Cortex Sense context for it -"
+EMPTY_CONTEXT = "BIRD_SENSE.CONTEXTS.BIRD_BENCH_NO_ONTOLOGY"
+
+
+def backend(name, comment, role, token_env, views=None, context_suffix="", no_ontology=False):
+    ins = instruction_for(views)
+    tools = ("system_agent.tools_cortex_sense", "get_ainteract_tools_cortex_sense")
+    if no_ontology:
+        assert ins.count(SENSE_INTRO) == 1
+        ins = ins.replace(SENSE_INTRO, BARE_INTRO)
+        tools = ("system_agent.tools_cortex_raw", "get_ainteract_tools_cortex_raw")
     out = [comment.rstrip(), f"  {name}:",
-           "    tools_module: system_agent.tools_cortex_sense",
-           "    tools_factory: get_ainteract_tools_cortex_sense",
+           f"    tools_module: {tools[0]}",
+           f"    tools_factory: {tools[1]}",
            "    executor: snowflake", f"    role: {role}", f"    token_env: {token_env}",
            "    dialect: snowflake", "    agent_model: auto", "    error_hints: []",
            "    tool_costs:", "      ask_cortex: 1.0", "    small_action_costs:", "      ask_cortex: 0.5",
-           "    leaderboard_tool_costs: {}", instruction_for(views).rstrip(), "    domains:"]
+           "    leaderboard_tool_costs: {}", ins.rstrip(), "    domains:"]
     for db in dbs:
         D = db.upper()
         out += [f"      {db}:", "        catalog: BIRD_BENCH", f"        schema: {D}", "        objects: tables",
                 f"        context: BIRD_SENSE.CONTEXTS.BIRD_BENCH_{D}{context_suffix}"]
+        if no_ontology:
+            out[-1:] = [f"        context: {EMPTY_CONTEXT}", "        empty_context: true"]
         if views:
             out += ["        views_catalog: BIRD_SENSE", f"        views_schema: {views}_{D}"]
     return "\n".join(out) + "\n"
@@ -88,6 +101,14 @@ blocks = [
   # the helper views instead). Role BIRD_S3 reads the base tables and those views; its contexts
   # (BIRD_BENCH_<DB>_ATSCALE_V2) index the base tables and the views, with NO query history.""",
             "BIRD_S3", "SNOWFLAKE_TOKEN_S3", views="ATSCALE", context_suffix="_ATSCALE_V2"),
+    backend("sf_cortex_no_ontology", """
+  # Baseline, scenario 0 (2026-12-14): Cortex WITHOUT its ontology, on raw data. Scenario 1 with the database's
+  # Cortex Sense context replaced by one context that indexes nothing (BIRD_BENCH_NO_ONTOLOGY, scope: the empty
+  # schema BIRD_SENSE.NO_ONTOLOGY_SCOPE; bird-snowflake-models/sense_contexts/build_empty_context.py). The
+  # context is attached only because a Cortex Agent gets system_execute_sql with a cortex_sense tool and not
+  # otherwise. Same role (BIRD_S1: the 244 base tables), costs and instruction, except the sentence that names
+  # the Cortex Sense context.""",
+            "BIRD_S1", "SNOWFLAKE_TOKEN_S1", no_ontology=True),
     backend("sf_cortex_sense_smoke", """
   # WIRING TESTS ONLY, never a scored run: scenario 1's setup run as the build role BIRD_SENSE_PILOT, which
   # can also read the semantic views and the build inputs.""",

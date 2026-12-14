@@ -56,3 +56,24 @@ turn, routing lines and the grading audit all behave as on Databricks.
 - When asked for "the final SQL", the Cortex Agent can answer with SQL in text without running it; the BIRD agent
   may then submit SQL that was never executed by Cortex.
 - An unrelated Streamlit query document (`STREAMLIT:b5606dd1...`) is returned by every context lookup.
+
+## Scenario 0: the no-ontology baseline (2026-12-14)
+
+`bash scripts/run_snowflake_scenario.sh 0` (backend `sf_cortex_no_ontology`) is scenario 1 with the ontology
+taken away: the same inline Cortex Agent, role `BIRD_S1` (the 244 base tables), costs and instruction, but
+bound to ONE Cortex Sense context that indexes nothing, `BIRD_SENSE.CONTEXTS.BIRD_BENCH_NO_ONTOLOGY` (scope:
+the empty schema `BIRD_SENSE.NO_ONTOLOGY_SCOPE`; built by `bird-snowflake-models/sense_contexts/
+build_empty_context.py`, granted by `grants/bird_s1_no_ontology.sql`).
+
+Why an empty context and not "no tool": probed on this account, a Cortex Agent with no tools cannot run SQL
+("no SQL or Cortex Analyst tool is connected"), a `sql_exec` tool alone does not give it execution either, and
+`system_execute_sql` cannot be declared ("not a tool enabled on your account"). The platform adds
+`system_execute_sql` only beside a `cortex_sense` tool. With the empty context the lookup returns 0 documents
+and the agent finds tables through `INFORMATION_SCHEMA`. The launcher's preflight refuses to start if the
+context returns any document or the agent runs no SQL.
+
+The Databricks counterpart is `bash scripts/run_databricks_scenario.sh 0` (backend `dbx_genie_space_raw`):
+a classic Genie space per database over its base tables (`scripts/provision_genie_spaces.py --raw`), run as
+`bird-benchmark-ontology`. Genie adds join specs for the declared foreign keys when a space is created;
+nothing else is in the spaces. Not established: whether a Genie space also draws on the workspace's Genie
+Ontology behind the API.

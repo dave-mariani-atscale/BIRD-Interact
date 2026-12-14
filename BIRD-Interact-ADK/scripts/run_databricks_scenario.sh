@@ -5,6 +5,9 @@
 # (results/full0910_atscale_run0[1-3]_*.json; workbook tab "Modified Harness 09-10 Sonnet"), whose BEST run (r3)
 # is the headline baseline:
 #
+#   0 | genie-space-raw         : BASELINE, Genie WITHOUT the Genie Ontology: a classic Genie space per database
+#                                 over its base tables (backend dbx_genie_space_raw, as bird-benchmark-ontology;
+#                                 spaces from scripts/provision_genie_spaces.py --raw)
 #   1 | genie-one-raw           : Genie One on raw data, no Metric Views   (backend dbx_genie_ontology_no_mv, as
 #                                 bird-benchmark-ontology: the 244 base tables of bird, nothing else)
 #   2 | genie-one-genie-views   : Genie One + Genie-generated Metric Views  (backend dbx_genie_ontology_genie_mv, as
@@ -34,7 +37,7 @@ export PYTHONPATH="$PWD"
 unset LEADERBOARD_MODE LEADERBOARD_AGENT_MODEL LEADERBOARD_TRACK LLM_ROUTING_FILE BIRD_LLM_DUMP_DIR SYSTEM_AGENT_MAX_TOKENS DISABLE_AGGREGATES
 export ENVIRONMENT_BACKENDS_FILE=config/environment_backends.dbx_vs_0910.yaml
 PY=.venv-adk/bin/python
-SCEN="${1:?usage: run_databricks_scenario.sh <1|2|3|genie-one-raw|genie-one-genie-views|genie-one-atscale-views>}"
+SCEN="${1:?usage: run_databricks_scenario.sh <0|1|2|3|genie-space-raw|genie-one-raw|genie-one-genie-views|genie-one-atscale-views>}"
 BACKEND=$($PY -c "from shared.environment_backends import resolve_databricks_scenario as r; print(r('$SCEN'))") || exit 2
 LABEL=$($PY -c "from shared.environment_backends import DATABRICKS_SCENARIO_LABELS as L; print(L['$BACKEND'])")
 OUT=results/${BACKEND}_vs_0910; LOGD=logs/${BACKEND}_vs_0910; mkdir -p "$OUT" "$LOGD"
@@ -108,6 +111,42 @@ if b == "dbx_genie_ontology_no_mv":
     names = asyncio.run(tools())
     print("  Genie One MCP tools (as the principal):", names)
     assert "genie_ask" in names and "genie_poll_response" in names
+if b == "dbx_genie_space_raw":
+    # The baseline: a Genie space per database holding exactly its base tables, run AS THE PRINCIPAL of
+    # scenario 1, to which the metric views must be invisible.
+    import httpx, json
+    te = get_domain_config(b, sorted(doms)[0]).get("token_env")
+    assert te and all(get_domain_config(b, d)["objects"] == "tables" and get_domain_config(b, d).get("space_id") for d in doms), \
+        "the baseline's domains must be objects: tables with a token_env and a space_id (scripts/provision_genie_spaces.py --raw)"
+    tok = resolve_token(te)
+    sp = DatabricksSQL(token=tok)
+    me = sp.execute("SELECT current_user()").rows[0][0]
+    owner = DatabricksSQL().execute("SELECT current_user()").rows[0][0]
+    assert me != owner, f"the baseline must not run as the owner ({owner})"
+    vis = dict(sp.execute("SELECT table_type, COUNT(*) FROM bird.information_schema.tables "
+                          "WHERE table_schema <> 'information_schema' GROUP BY table_type").rows)
+    print("  as", me, "- visible in bird:", vis)
+    assert vis.get("METRIC_VIEW", 0) == 0 and vis.get("MANAGED", 0) == 244, "REFUSING: the principal must see the 244 base tables and no metric views"
+    leak = sp.execute("SELECT 1 FROM bird.solar_panel.solar_panel_plants LIMIT 1")
+    assert leak.error, "REFUSING: the principal can read a metric view (bird.solar_panel.solar_panel_plants)"
+    want = {}
+    for s_, t_ in DatabricksSQL().execute("SELECT table_schema, table_name FROM bird.information_schema.tables "
+                                          "WHERE table_schema <> 'information_schema' AND table_type = 'MANAGED'").rows:
+        want.setdefault(s_, set()).add(f"bird.{s_}.{t_}")
+    host = settings.databricks_host.rstrip("/")
+    with httpx.Client(base_url=host, timeout=60, trust_env=False) as h:
+        for d in sorted(doms):
+            sid = get_domain_config(b, d)["space_id"]
+            g = h.get(f"/api/2.0/genie/spaces/{sid}", params={"include_serialized_space": "true"},
+                      headers={"Authorization": f"Bearer {resolve_token(None)}"})
+            g.raise_for_status()
+            ss = json.loads(g.json().get("serialized_space") or "{}")
+            got = {t["identifier"] for t in ss.get("data_sources", {}).get("tables", [])}
+            assert got == want[d], f"REFUSING: space {sid} ({d}) does not hold exactly the base tables"
+            assert set(ss.get("instructions") or {}) <= {"join_specs"}, f"REFUSING: space {sid} ({d}) carries instructions beyond Genie's own join specs"
+            r_ = h.get(f"/api/2.0/genie/spaces/{sid}", headers={"Authorization": f"Bearer {tok}"})
+            assert r_.status_code == 200, f"REFUSING: the principal cannot open space {sid} ({d}): HTTP {r_.status_code}"
+    print("  Genie spaces:", len(doms), "hold exactly their base tables; the principal can open each")
 if b == "dbx_genie_ontology_genie_mv":
     # Genie One must see the base tables and ITS OWN metric views, and none of the AtScale-derived
     # ones nor the authoring inputs: everything below runs AS THE RUN PRINCIPAL.
@@ -166,11 +205,14 @@ step "live comparison every 10 minutes"
   done ) &
 WATCH=$!
 
-step "$BACKEND: 410 Query tasks, concurrency ${CONCURRENCY:-3}, ${REPEAT:-1} repetition(s)"
+EXTRA=()   # a probe: DATABASES=solar_panel LIMIT=2 bash scripts/run_databricks_scenario.sh 0
+[ -n "${DATABASES:-}" ] && EXTRA+=(--databases "$DATABASES")
+[ -n "${LIMIT:-}" ] && EXTRA+=(--limit "$LIMIT")
+step "$BACKEND: Query tasks ${DATABASES:+of $DATABASES }${LIMIT:+(limit $LIMIT) }concurrency ${CONCURRENCY:-3}, ${REPEAT:-1} repetition(s)"
 $PY -m orchestrator.runner --mode a-interact --databricks-scenario "$SCEN" --query-only --concurrency "${CONCURRENCY:-3}" --repeat "${REPEAT:-1}" \
-    --output "$OUT/$BACKEND.json" > "$LOG" 2>&1
+    ${EXTRA[@]+"${EXTRA[@]}"} --output "$OUT/$BACKEND.json" > "$LOG" 2>&1
 rc=$?
-kill $WATCH 2>/dev/null
+pkill -P $WATCH 2>/dev/null; kill $WATCH 2>/dev/null   # the watcher and its sleep, which would hold a piped stdout open
 echo "  runner exit $rc; files: $(ls -1 $OUT/${BACKEND}_*.json 2>/dev/null | tr '\n' ' ')"
 
 step "final comparison (each repetition)"
