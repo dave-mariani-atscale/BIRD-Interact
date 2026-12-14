@@ -52,6 +52,28 @@ RETRY_BACKOFF_S = (5.0, 15.0, 30.0)
 _RETRY_STATUS = {429, 500, 502, 503, 504}
 SQL_TOOL_TYPES = ("system_execute_sql", "cortex_analyst_text_to_sql")
 
+#: One JSON line per Cortex turn: which model Snowflake's "auto" orchestration chose, its thinking effort and
+#: token use (from the response's metadata). Recorded only; nothing of it reaches the BIRD agent.
+CORTEX_MODELS_PATH = "results/cortex_models.jsonl"
+
+
+def model_info(final: Dict[str, Any]) -> Dict[str, Any]:
+    md = final.get("metadata") or {}
+    usage = (md.get("usage") or {}).get("tokens_consumed") or []
+    return {"orchestration_model": md.get("orchestration_model"), "thinking_effort": md.get("thinking_effort"),
+            "models": sorted({u.get("model_name") for u in usage if u.get("model_name")}),
+            "input_tokens": sum(((u.get("input_tokens") or {}).get("total") or 0) for u in usage),
+            "output_tokens": sum(((u.get("output_tokens") or {}).get("total") or 0) for u in usage)}
+
+
+def _record_model(entry: Dict[str, Any]) -> None:
+    try:
+        with open(CORTEX_MODELS_PATH, "a") as f:
+            f.write(json.dumps(entry) + "\n")
+    except OSError as e:
+        logger.warning("could not record the Cortex model: %s", e)
+
+
 #: Session-state keys (per task; the orchestrator resets state per task).
 _STATE_MESSAGES = "cortex_messages"
 _STATE_TURNS = "cortex_turns"
@@ -310,6 +332,9 @@ async def ask_cortex(question: str, tool_context: ToolContext) -> str:
         return f"Error calling Cortex: {type(leaf).__name__}: {leaf}"
     elapsed = round(time.time() - started, 1)
     turn = parse_response(final)
+    model = model_info(final)
+    _record_model({"ts": round(time.time(), 1), "task_id": tool_context.state.get("task_id") if tool_context else None,
+                   "backend": _backend_name(tool_context), "db": domain.get("schema"), "elapsed_s": elapsed, **model})
     last = answer_item(turn["sql_items"])
     out = _render(turn, elapsed)
     # Routing: which objects the SQL of the answer read. Recorded only, never signalled - except a
@@ -318,10 +343,11 @@ async def ask_cortex(question: str, tool_context: ToolContext) -> str:
     last_sql = last["sql"] if last else ""
     read = objects_read(last_sql, domain) if last_sql else None
     route = route_class(read)
-    logger.info("ask_cortex route: db=%s route=%s views=%s base=%s elsewhere=%s query=%s elapsed=%s context_docs=%d",
+    logger.info("ask_cortex route: db=%s route=%s views=%s base=%s elsewhere=%s query=%s elapsed=%s context_docs=%d model=%s effort=%s",
                 domain.get("schema"), route, (read or {}).get("metric_views", []),
                 (read or {}).get("base_tables", []), (read or {}).get("elsewhere", []),
-                (last or {}).get("query_id"), elapsed, len(turn["context_docs"]))
+                (last or {}).get("query_id"), elapsed, len(turn["context_docs"]),
+                model["orchestration_model"], model["thinking_effort"])
     if tool_context is not None:
         # The conversation so far, replayed on the next call: the user's words and the agent's
         # answer text with the SQL it settled on (the retrieved documents are not replayed; the
@@ -335,7 +361,8 @@ async def ask_cortex(question: str, tool_context: ToolContext) -> str:
         turns.append({"elapsed_s": elapsed, "sql": [i["sql"] for i in turn["sql_items"]],
                       "failed": sum(1 for i in turn["sql_items"] if i.get("error")),
                       "query_id": (last or {}).get("query_id"), "context_docs": turn["context_docs"],
-                      "objects_read": read, "route": route})
+                      "objects_read": read, "route": route,
+                      "orchestration_model": model["orchestration_model"]})
         tool_context.state[_STATE_TURNS] = turns
         if not last:
             # A turn without a successful query (a clarifying question, a refusal, only failed
