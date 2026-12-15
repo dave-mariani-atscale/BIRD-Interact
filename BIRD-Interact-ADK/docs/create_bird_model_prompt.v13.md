@@ -89,6 +89,12 @@ allowlists the permitted keys and then asserts that no denied key and no SQL-sha
 appears in its own output is cheap, auditable, and removes the question entirely. Gold SQL
 is never read in this task.
 
+**The questions themselves are an input — use them.** The natural-language question fields
+listed under Sources are not answer-bearing: read them and build from them — naming, synonyms,
+coverage, question shapes, discoverability probes. Only three things are off limits: the
+answer-bearing fields above, hard-coding one task's thresholds or column picks, and pasting a
+question's sentence verbatim into a description (the question-leakage gate, A8).
+
 Two working rules that keep the build honest:
 
 - Every model change must be justifiable from the KB, the schema, or the engine's own
@@ -246,8 +252,9 @@ fails the test is often pointing at a **real** finding one level up — three of
 were genuine defects, in the reference or in this document's own coverage, and were worth
 recording as such. What they were not worth was a model object.
 
-**A question-mined alias is a leak even when the term is not masked.** Aliases come from
-the KB's words and the column's own recorded meaning, never from a question. Observed: a
+**Check a question-mined alias against the KB before attaching it.** The questions'
+vocabulary is a legitimate source of synonyms, but an everyday phrase the KB assigns to a
+composite must not land on that composite's raw input. Observed: a
 raw score attribute carried "how severe the risk is" and "danger" as harvested aliases,
 while the KB entry that says "the overall level of risk" is a composite built on it — and
 the agent took the raw score on that alias. The gate now fails on any masked question term
@@ -282,7 +289,7 @@ Verify everything against the live database; the metadata files drift, so live w
   `\n` `\r` `\b`). Check for raw control characters after parsing and restore them before
   reading formulas; most KBs are clean — don't transform ones that are.
 - The natural-language questions in `bird_interact_data.jsonl` (filter on
-  `selected_database`), for naming, synonyms, and coverage only: `amb_user_query`,
+  `selected_database`), for naming, synonyms, coverage and discoverability probes: `amb_user_query`,
   `follow_up.query`, `category`, `output_type`, `high_level`, `follow_up.type`,
   `external_knowledge`, and the term/type/is_mask of each entry in `knowledge_ambiguity`
   and `user_query_ambiguity`. Don't hard-code any single task's thresholds or column picks.
@@ -2033,8 +2040,10 @@ this list current in `ENGINE_NOTES`.
   a **sibling model**; print only the colliding strings so the check does not put another model's
   design in your context.
 - **Assert discoverability at build time, not only at acceptance.** Keep a list of
-  discovery phrases drawn from the KB's terms and each column's own recorded meaning — never from
-  a question (next bullet) — and fail the build if any matches no published description. Finding
+  discovery phrases — the question wordings the task set uses, the KB's terms, each column's own
+  recorded meaning — and fail the build if any matches no published description. Close a miss
+  with the object's own description (KB term, synonym), not by pasting the question's sentence in
+  (next bullet). Finding
   these one at a time as they surface is slow and repeats: the same class recurred on three
   consecutive acceptance runs before it became a build check. The check must **parse the emitted
   YAML and normalise whitespace** — `safe_dump` line-wraps long descriptions at column 100 and the
@@ -2045,8 +2054,9 @@ this list current in `ENGINE_NOTES`.
   that 59 discovery phrases appear in published descriptions — the inverse of a leakage check — and
   several had been harvested from the evaluation questions, so the build *failed* if they were
   removed and descriptions wrapped them in `Answers '<question fragment>'` clauses quoting the
-  question verbatim. A discoverability probe must come from the KB or the column's own meaning,
-  never from a question, and no description should ever contain `Answers '<question text>'`.
+  question verbatim. Question wordings are valid probes; what a gate must never require is a
+  question's sentence verbatim in a description, and no description should ever contain
+  `Answers '<question text>'`.
 - **Run the masked-threshold gate with `--kb`, always.** Without it the gate cannot read the
   concept types, the `calculation_knowledge` exemption is silently defeated, and a masked
   calculation term whose named formula legitimately ships is reported as a leak. That produced a
@@ -2148,8 +2158,8 @@ warehouse SQL for any semi-additive or window-based construct.
    five models being unreachable.
 3. **Discoverability.** Search the deployed model with question-style paraphrases only, never an
    object's own name — take the probe phrases from the task briefs' own `amb_user_query` wordings;
-   the intended object must surface. If not, fix the description with the KB's words or the
-   column's own meaning, never by copying the question's wording into it.
+   the intended object must surface. If not, fix the description — the questions' vocabulary
+   is fair to use as synonyms; just do not paste a question's sentence in verbatim (A8).
 4. **Coverage.** One passing query per question shape: group aggregate, filter-by-classification
    then measure, superlative/top-N, cross-fact, entity-level detail, group-relative comparison.
    Close any gap or state explicitly what was left out.
