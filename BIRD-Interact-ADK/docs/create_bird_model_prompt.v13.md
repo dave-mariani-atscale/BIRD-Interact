@@ -2032,6 +2032,14 @@ this list current in `ENGINE_NOTES`.
   misses all of these. In a shared repo, also assert that no `unique_name` or `label` collides with
   a **sibling model**; print only the colliding strings so the check does not put another model's
   design in your context.
+- **Assert discoverability at build time, not only at acceptance.** Keep a list of the question
+  wordings the task set uses and fail the build if any matches no published description. Finding
+  these one at a time as they surface is slow and repeats: the same class recurred on three
+  consecutive acceptance runs before it became a build check. The check must **parse the emitted
+  YAML and normalise whitespace** — `safe_dump` line-wraps long descriptions at column 100 and the
+  consumer sees the folded value, so grepping raw file text reports false failures on phrases that
+  are in fact present. The gate passing is necessary, not sufficient: probe the *deployed* model
+  with the same phrases too, because a build-time list only covers the wordings you thought of.
 - **A discoverability gate that *requires* phrases can enforce a leak.** One generator asserted
   that 59 discovery phrases appear in published descriptions — the inverse of a leakage check — and
   several had been harvested from the evaluation questions, so the build *failed* if they were
