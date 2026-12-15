@@ -580,8 +580,8 @@ user. Check the raw JSON for every input a formula names before deciding it is c
 - Key each dimension leaf on the column the fact's FK actually references (watch numeric-id
   FKs against text labels — type mismatch); keep the descriptive string as `name_column`.
   Where the source has no single identifier, use a compound SML leaf key over its natural
-  columns rather than concatenating a surrogate in dataset SQL — see D-01 under Engine
-  constraints for why concatenation is actively dangerous.
+  columns rather than concatenating a surrogate in dataset SQL (the old D-01 failure on a `'|'`
+  literal is fixed, but the compound key needs no extra column).
 - **A continuous numeric that questions might group *by*, rather than aggregate, needs a
   queryable attribute as well as a measure.** Scan the question set for "per X" / "by X" /
   "for each X" over stored scores, rates and ratios. A measure-only numeric silently makes an
@@ -781,9 +781,9 @@ member set, this is still valid:
 — but read the silent-1 warning first, and prefer `RANKX` whenever the population is
 anything narrower than the whole level.
 
-**A filtered set inside an MDX aggregate** — `Sum(Filter(<members>, <cond>), <measure>)` — could
-not plan when these rules were written. ATSCALE-52355 added support in C2026.9.0; it has not been
-probed here, so test it live before relying on it. DAX reaches the same goal either way.
+**A filtered set inside an MDX aggregate** — `Sum(Filter(<members>, <cond>), <measure>)` — still
+does not plan: it deploys and every query fails (Engine constraints, Still refused), although
+ATSCALE-52355 is marked Done. Use DAX.
 
 **What no calculation can express** — stop early and model it another way: **multi-key
 ranking** (`ORDER BY a DESC, b ASC`), since `RANKX` takes one expression and ties share a rank
@@ -1096,7 +1096,7 @@ pin each grain's distinct entity count in the dry-run so a dropped parent fails 
   defined object is referenced by the model file — no orphans that exist but cannot be queried.
 
 **Counts, no-record nulls and total/average pairs (measured 2026-09-26, reverse_logistics).** Three description
-defects, each costing a phase that the $0 ceiling already passed. (1) A count metric whose own text names its population
+defects, each costing a phase. (1) A count metric whose own text names its population
 ("the number of returns behind any grouping, including the 505 without a financial record") chooses for the caller and
 overrides the model description's same-rows rule: lead every count with the population rule and name the same-rows count
 beside each covered figure. (2) "A null label is membership" is read onto NO-RECORD nulls: a per-method breakdown of
@@ -1227,11 +1227,12 @@ reachable tasks in a 0/10 arm.
   principles: count the rows where the two roundings differ and follow the count. Measured again 2026-09-25 on
   crypto_exchange: Technical Signal Strength over three jsonb leaves differed at the second decimal on 2 of
   1000 rows between `::real` and `::numeric`, and `::numeric` matched the reference on both. The model-wide
-  switch that followed held every ceiling pass, but the per-formula count should have decided it first.
+  switch followed, but the per-formula count should have decided it first.
 - **A `real` column published for display carries the decimal Postgres itself prints, not the
   IEEE widening.** A stored `real` 0.755 reaches every SQL client as the text `0.755` (Postgres
   prints the shortest round-tripping string) and the reference is graded from that; the engine
-  reads the same column through JDBC as 0.7549999952. Rounded HALF_UP at two decimals the first
+  reads the same column through JDBC as 0.7549999952 (re-probed 2026-12-15: an attribute over a
+  `real` 0.755 now returns 0.755, an average metric over it still returns 0.7549999952). Rounded HALF_UP at two decimals the first
   is 0.76 and the second 0.75, so every value whose third decimal is 5 — 27 of 241 scores, 11% —
   fails with nothing else wrong. Publish display copies of `real` columns (and of `real`-typed
   formula results) as `(col)::text::numeric`. This is **not** the `real::numeric` cast below:
@@ -1390,10 +1391,8 @@ applies to genuinely integer COLUMNS; a JSON leaf's native type is numeric, and 
   simulator chose the reading the reference does not use, or named two join paths in one
   sentence, or asked for a combination of two adjustments that no twin carried, or refused
   outright ("this question is out of scope"). On one task the agent stated *in its own question*
-  that the choice offered yields zero rows, and the simulator picked it anyway. Three
+  that the choice offered yields zero rows, and the simulator picked it anyway. Two
   consequences:
-  - Count an ask as converting only when the score moves. Tally *ask fired* and *answer
-    correct* separately in the report; they came apart 4 times out of 6 here.
   - When the ask fires and the answer is wrong, **more description text is spent money**. Go
     structural instead: move the plain name onto the reading the questions mean, which converted
     a task whose counts and averages already matched and which lost on a label alone.
@@ -1617,7 +1616,7 @@ applies to genuinely integer COLUMNS; a JSON leaf's native type is numeric, and 
   one it genuinely read, so "only use a name you saw" does not protect against it.
 - **One degenerate dimension per `dataset` + `key_columns` pair, and no more.** Splitting a wide
   single-fact model into many themed degenerate "profile" dimensions on the same key is a natural
-  way to organise 200 attributes and is wrong twice over: SML rejects it (Engine constraints), and
+  way to organise 200 attributes and is wrong twice over: `validate` warns on it (Engine constraints), and
   the headings it creates are the heading-selection liability above. Observed at scale: ten models
   in one repo had done it, 122 dimensions across 17 duplicated pairs. The merge costs nothing in
   discovery — **a secondary attribute carries its own `folder`**, so `explore_columns(folder=…)`
@@ -1836,11 +1835,11 @@ Many of the rules above multiply object count.
 **Status of this section.** Re-probed 2026-12-15 on `ghcr.io/atscaleinc/engine:develop`
 (`43.0.0-3252`, rev `72fe548`) through the MCP server: the `scripts/engine_claims.py` battery (ADK
 repo, 50 probes, MCP only, $0) against `bird_models_v12`, plus about 50 hand probes; the `RANKX` items on
-`bird_atscale_models_catalog_main` (Mental Health, `Clinician Patient Volume Rank`). Each entry
-carries one tag:
+`bird_atscale_models_catalog_main` (Mental Health, `Clinician Patient Volume Rank`); and the MDX
+and deploy items on a five-row throwaway model published with `sml-cli atscale-soft-deploy`. Each
+entry carries one tag:
 
 - **[verified]** — probed live on that build.
-- **[jira]** — status taken from the ticket; not probed.
 - **[unverified]** — carried from the 2026-09-28 `pr9967` pass; not probed on this build.
 
 Re-probe before each build and do not add a claim without a probe. A stale "this is broken" costs
@@ -1854,7 +1853,7 @@ section (Build process).
 |---|---|
 | `RANKX` returns 1 for every row when the query groups by an attribute its `ALL(...)` does not name (ATSCALE-52370) | Now refused with a message naming the attribute and the fix **[verified]**. Still list those attributes in `ALL(...)` (Group-context rule 1a) and run the two-group test (rule 3) |
 | `HAVING` on a rank measure leaks a plan dump (ATSCALE-52369) | Fixed **[verified]**: `HAVING <rank> <= 3` returns the tied top rows. No rewrite needed in rank descriptions |
-| MDX `Filter` inside an aggregate cannot plan (ATSCALE-52355) | Done in C2026.9.0 **[jira]** — was recorded here as Won't Do. Probe before relying on it |
+| A pipe-character literal in derived-dataset SQL kills every query on the dataset (D-01) | Works: a key concatenated from `id`, a pipe literal and `grp` returned the expected value **[verified]** |
 | An expression beside a bare column over a derived table emits an invalid `GROUP BY` | Works **[verified]**. An expression spanning two joined derived tables also works, probed in a filter (the leave-one-out and row-vs-group-average shape) |
 | A two-argument window (`LAG(col, 1)`) fails in the planner | Works **[verified]** |
 | A scalar subquery beside detail rows trips a planner assertion | Works when the enclosing model reference is a derived table: `SELECT m.k, (SELECT <measure> FROM <model>) AS total FROM (SELECT ... FROM <model> ...) m` **[verified]**. Written directly over the model it is refused with a message giving that shape |
@@ -1897,14 +1896,17 @@ this list current in `ENGINE_NOTES`.
   raw warehouse error (`aggregate function calls cannot be nested`), and `SUM(n) OVER ()` over a
   derived table is refused too (E-16). A whole-population total beside detail rows is a scalar
   subquery (see the Fixed table).
+- **MDX `Filter` inside an aggregate** — `Sum(Filter(<level>.Members, <measure> > n), <measure>)`
+  deploys and then fails every query with `Unable to find a required element in a subquery`, over a
+  row-level and a group-level member set alike. ATSCALE-52355 is marked Done in C2026.9.0, but
+  this shape does not plan. Use DAX.
 - **A text flag compared to an integer** (`"Has X" = 1`) — refused with a varchar/int error
   (Q-10). Say in each flag's description which values it stores.
 - **`STRING_AGG(x, ', ' ORDER BY x)`** — refused (it was accepted on `pr9967`). Plain
   `STRING_AGG(x, ', ')` works; element order follows the warehouse.
 - **Functions the SQL front end does not have:** `PERCENTILE_CONT`, `PERCENTILE_DISC`,
   `PERCENT_RANK`, `CUME_DIST`, `NTH_VALUE`, `MODE`, `WIDTH_BUCKET`, `CORR`, `REGR_SLOPE`,
-  `GREATEST`, `LEAST`, `json_agg`, `json_build_object`. `listagg` / `group_concat` were refused on
-  `pr9967` **[unverified]**. Precompute any concept that needs one. Where a question asks for
+  `GREATEST`, `LEAST`, `json_agg`, `json_build_object`, `listagg`, `group_concat`. Precompute any concept that needs one. Where a question asks for
   output shaped as a JSON array or object, no model object substitutes — record it as out of
   reach rather than as a model defect.
 
@@ -1921,20 +1923,18 @@ this list current in `ENGINE_NOTES`.
   Projecting one dataset's column while filtering on another's, where the two share no
   relationship, dispatches `WHERE true`. Carry into each grain the owner columns a question would
   project beside its filters.
-- **`[Dim].[Hier].[All]` in an MDX tuple clears only that dimension's filter [unverified; by
+- **`[Dim].[Hier].[All]` in an MDX tuple clears only that dimension's filter [verified; by
   design].** Every other dimension in the query still narrows it, so an index whose denominator is
   meant to be a warehouse-wide constant collapses to the current slice (one index returned 0.0 at
-  every grain instead of 0.75). Use `AllMember(<expr>)` where the denominator is a true constant.
+  every grain instead of 0.75; on the probe model a share returned 10/90 under a filter on a second
+  dimension where `AllMember` returned 10/150). Use `AllMember(<expr>)` where the denominator is a true constant.
   A share-of-total genuinely wants the scoped `[All]`. Decide per calculation and say which in the
   description. Where several columns are readings of one concept, clear all of them in the same
   tuple. Six wrong expressions passed `validate`, deploy and `validate_mdx_expression`; only a live
   query against a hand-computed value caught them.
 - **MDX `Rank` returns 1 for every row when the query groups by a secondary attribute of the
-  ranked level (ATSCALE-52082, Won't Do) [jira].** Rank with DAX `RANKX`.
-- **Never use `|` in derived SQL (D-01) [unverified].** The engine re-emits derived-dataset SQL and
-  a `'|'` literal does not survive: every query on the dataset dies with a warehouse syntax error.
-  Validate and deploy both pass. Use `CONCAT()`, or a compound SML leaf key instead of a
-  concatenated surrogate, and assert in the generator that no emitted SQL contains `|`.
+  ranked level without the level itself (ATSCALE-52082, Won't Do) [verified].** With the level's
+  key in the query the ranks are correct. Rank with DAX `RANKX`.
 
 ### Warehouse (Postgres) facts — not engine defects
 
@@ -1951,7 +1951,8 @@ this list current in `ENGINE_NOTES`.
 ### Medians and percentiles
 
 - Model a median as a `calculation_method: percentile` aggregation with `named_quantiles`, never a
-  `metric_calc` — MDX `Median()` was rejected at deploy **[unverified]**. The sketch is exact:
+  `metric_calc` — MDX `Median()` is rejected at deploy (`Arbitrary functions (Median) not
+  currently supported in calculations`) **[verified]**. The sketch is exact:
   `compression: 100` matched Postgres `PERCENTILE_CONT(0.5)` to full double precision. Do not
   describe it as broken; that stale claim cost a task.
 - The engine exposes the metric as `<name>_instance_<q>` (`_instance_0.5`, not the word
@@ -1967,13 +1968,14 @@ this list current in `ENGINE_NOTES`.
 
 ### Deploy, catalog and tooling
 
-All **[unverified]**: none was probed on this build.
+**[unverified]** unless tagged: the rest were not probed on this build.
 
 - **Schema-qualify derived-dataset SQL** (`public.<table>` for all BIRD connections). Bare
-  references deploy clean and then fail every query with `relation does not exist` (E-02).
+  references deploy clean and then fail every query with `relation does not exist` (E-02)
+  **[verified]**.
 - **One degenerate dimension per `dataset` + `key_columns` pair.** More is only a `validate`
-  warning, so it deploys. Merge them and theme with attribute folders.
-- **A dataset may not share a name with a dimension** — a `validate` error. Suffix the dataset
+  warning; it deploys and both dimensions answer queries **[verified]**. Merge them and theme with attribute folders.
+- **A dataset may not share a name with a dimension** — a `validate` error **[verified]**. Suffix the dataset
   (`<Entity> Detail`) and leave the dimension bare, since the dimension's name is what the caller
   sees.
 - **A dimension over the model's only fact dataset must be `is_degenerate: true`**, and the model
@@ -1994,8 +1996,10 @@ All **[unverified]**: none was probed on this build.
 - **`focus_columns` serves cached metadata.** Pass `force_refresh: true` before concluding a deploy
   failed.
 - **`validate_mdx_expression` checks syntax and member resolution, not correctness.** The only
-  proof is a live query against an independently known answer. Cheap harness: add a temporary
-  `metric_calc`, deploy, query, compare, remove.
+  proof is a live query against an independently known answer. Cheap harness: `sml-cli atscale-soft-deploy` publishes
+  an unlisted, timestamp-named copy of the catalog that `atscale-soft-undeploy` removes, so a
+  temporary `metric_calc` can be queried and compared without touching the published catalog
+  **[verified]**.
 - **The MCP `run_query` validator checks conformance over every column in the statement, not per
   `SELECT` scope.** Two subqueries that each conform can be refused when joined. Not a model
   defect.
@@ -2028,14 +2032,6 @@ All **[unverified]**: none was probed on this build.
   misses all of these. In a shared repo, also assert that no `unique_name` or `label` collides with
   a **sibling model**; print only the colliding strings so the check does not put another model's
   design in your context.
-- **Assert discoverability at build time, not only at acceptance.** Keep a list of the question
-  wordings the task set uses and fail the build if any matches no published description. Finding
-  these one at a time as they surface is slow and repeats: the same class recurred on three
-  consecutive acceptance runs before it became a build check. The check must **parse the emitted
-  YAML and normalise whitespace** — `safe_dump` line-wraps long descriptions at column 100 and the
-  consumer sees the folded value, so grepping raw file text reports false failures on phrases that
-  are in fact present. The gate passing is necessary, not sufficient: probe the *deployed* model
-  with the same phrases too, because a build-time list only covers the wordings you thought of.
 - **A discoverability gate that *requires* phrases can enforce a leak.** One generator asserted
   that 59 discovery phrases appear in published descriptions — the inverse of a leakage check — and
   several had been harvested from the evaluation questions, so the build *failed* if they were
@@ -2109,7 +2105,6 @@ All **[unverified]**: none was probed on this build.
   model and looks like the fix did nothing); deploy.
 - Record every post-build change — the kind of change and why, naming the tracker row if it works
   around a defect — in `docs/model-change-log.md`.
-
 - **G6 reads a Capitalised word before a parenthesised qualifier as an object name, sentence-initial words included.**
   A generated sentence "A (Spellings Merged) twin ..." and its fix "Every twin named (Spellings Merged) ..." both failed G6
   (households, 2026-09-26); "..., and every twin whose name ends in (Spellings Merged) ..." passed. And A10 NAMED fires when

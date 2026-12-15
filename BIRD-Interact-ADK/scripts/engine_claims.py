@@ -14,8 +14,9 @@ happens, so a fixed claim shows up as CHANGED rather than being carried forward.
 `where` records whether a refusal came from the MCP guardrail (its messages carry
 Next Steps) or from the engine itself, because only the second is an engine claim.
 
-Baseline: engine ghcr.io/atscaleinc/engine:pr9967 (40.0.0-pr9967, rev d44a17b),
-mcp release-feedback-memory-combined, catalog bird_models_v12, 2026-09-28.
+Baseline: engine ghcr.io/atscaleinc/engine:develop (43.0.0-3252, rev 72fe548),
+mcp model-memory-bird-combined-83b26a18, catalog bird_models_v12, 2026-12-15.
+(Previous baseline: pr9967, 40.0.0-pr9967, 2026-09-28; 19 claims changed between the two.)
 
 Usage:
   scripts/engine_claims.py                  # whole battery
@@ -52,15 +53,15 @@ PROBES = [
 
     ("count-over-attribute", "E-01",
      f'SELECT "Fund Family" AS f, COUNT("Fund Ticker") AS n, COUNT(DISTINCT "Fund Ticker") AS nd, '
-     f'"Fund Count" AS fc FROM {M} GROUP BY "Fund Family" ORDER BY f ASC LIMIT 5', "refused",
-     "COUNT over an attribute returns the member value, not a count"),
+     f'"Fund Count" AS fc FROM {M} GROUP BY "Fund Family" ORDER BY f ASC LIMIT 5', "accepted",
+     "COUNT over an attribute aggregates and agrees with COUNT(DISTINCT)"),
 
     ("percentile-cont", "Q-06/Q-31",
      f'SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY "Alpha 3Y") FROM {M}', "refused",
      "PERCENTILE_CONT is not accepted in submitted SQL"),
 
-    ("median-fn", "Q-06", f'SELECT MEDIAN("Alpha 3Y") FROM {M}', "refused",
-     "MEDIAN is not accepted"),
+    ("median-fn", "Q-06", f'SELECT MEDIAN("Alpha 3Y") FROM {M}', "accepted",
+     "MEDIAN is accepted; directly over the model it is NOT aggregated (one row per value) - use it over a derived table"),
 
     ("percent-rank", "Q-19",
      f'SELECT "Fund Ticker", PERCENT_RANK() OVER (ORDER BY "Alpha 3Y") AS pr FROM {M}', "refused",
@@ -95,15 +96,15 @@ PROBES = [
      "CTEs are not accepted"),
 
     ("nullif", "Q-28",
-     f'SELECT "Fund Ticker", NULLIF("Alpha 3Y", 0) AS a FROM {M} LIMIT 5', "refused",
-     "NULLIF is rejected by the dialect while COALESCE is accepted"),
+     f'SELECT "Fund Ticker", NULLIF("Alpha 3Y", 0) AS a FROM {M} LIMIT 5', "accepted",
+     "NULLIF is accepted"),
 
     ("coalesce-control", "Q-28",
      f'SELECT "Fund Ticker", COALESCE("Alpha 3Y", 0) AS a FROM {M} LIMIT 5', "accepted",
      "COALESCE is accepted (control for NULLIF)"),
 
-    ("trim", "Q-07", f"SELECT TRIM('  SPY  ') AS t FROM {M} LIMIT 2", "refused",
-     "TRIM is unsupported"),
+    ("trim", "Q-07", f"SELECT TRIM('  SPY  ') AS t FROM {M} LIMIT 2", "accepted",
+     "TRIM is accepted"),
 
     ("cube", "E-13",
      f'SELECT "Fund Family", "Fund Count" FROM {M} GROUP BY CUBE("Fund Family")', "refused",
@@ -121,8 +122,8 @@ PROBES = [
      "one subquery with conditional aggregates outside gives two figures in one row"),
 
     ("bare-numeric-cast", "notes",
-     f'SELECT "Fund Ticker", CAST("Alpha 3Y" AS numeric) AS a FROM {M} LIMIT 5', "refused",
-     "a bare CAST(x AS numeric) is refused - precision and scale required"),
+     f'SELECT "Fund Ticker", CAST("Alpha 3Y" AS numeric) AS a FROM {M} LIMIT 5', "accepted",
+     "a bare CAST(x AS numeric) is accepted and returns a number"),
 
     ("numeric-cast-with-scale", "notes",
      f'SELECT "Fund Ticker", CAST("Alpha 3Y" AS numeric(18,4)) AS a FROM {M} LIMIT 5', "accepted",
@@ -145,8 +146,8 @@ PROBES = [
 
     ("orderby-unprojected-measure", "Q-03/Q-36",
      f'SELECT "Fund Family" AS f FROM {M} GROUP BY "Fund Family" ORDER BY "Fund Count" DESC LIMIT 3',
-     "refused",
-     "ORDER BY an unprojected measure fails"),
+     "accepted",
+     "ORDER BY a published measure the SELECT does not project is accepted"),
 
     ("orderby-unprojected-aggregate", "E-21",
      f'SELECT "Fund Family" FROM {M} GROUP BY "Fund Family" '
@@ -166,8 +167,8 @@ PROBES = [
 
     ("union-untyped-null", "notes",
      f'SELECT "Fund Ticker" AS c, "Alpha 3Y" AS v FROM {M} WHERE "Fund Ticker" = \'SPY\' '
-     f'UNION ALL SELECT \'TOTAL\' AS c, NULL AS v', "refused",
-     "a bare NULL literal in a UNION branch must be typed"),
+     f'UNION ALL SELECT \'TOTAL\' AS c, NULL AS v', "accepted",
+     "a bare NULL in a UNION ALL branch is accepted"),
 
     ("union-in-subquery", "Q-25/Q-37",
      f'SELECT c FROM (SELECT "Fund Ticker" AS c FROM {M} WHERE "Fund Ticker" = \'SPY\' '
@@ -177,13 +178,13 @@ PROBES = [
     # ---- window functions --------------------------------------------------------
     ("window-filtered-in-subquery-where", "notes",
      f'SELECT tk FROM (SELECT "Fund Ticker" AS tk, RANK() OVER (ORDER BY "Alpha 3Y" DESC) AS r '
-     f'FROM {M} WHERE "Alpha 3Y" IS NOT NULL) t WHERE r <= 5', "refused",
-     "a window column cannot be filtered in WHERE at any depth"),
+     f'FROM {M} WHERE "Alpha 3Y" IS NOT NULL) t WHERE r <= 5', "accepted",
+     "a window alias is filterable in the outer WHERE of a FROM-subquery"),
 
     ("window-filtered-in-having", "notes corrected 09-27",
      f'SELECT tk FROM (SELECT "Fund Ticker" AS tk, RANK() OVER (ORDER BY "Alpha 3Y" DESC) AS r '
-     f'FROM {M} WHERE "Alpha 3Y" IS NOT NULL) t GROUP BY tk HAVING MIN(r) <= 5', "accepted",
-     "select the window column in a subquery, GROUP BY the key, filter it in HAVING"),
+     f'FROM {M} WHERE "Alpha 3Y" IS NOT NULL) t GROUP BY tk HAVING MIN(r) <= 5', "refused",
+     "HAVING on an AGGREGATE of a window alias (HAVING MIN(r) <= n) is refused; GROUP BY k, r HAVING r <= n works"),
 
     ("window-agg-over-subquery", "E-16",
      f'SELECT f, SUM(n) OVER () AS tot FROM (SELECT "Fund Family" AS f, "Fund Count" AS n '
@@ -193,8 +194,8 @@ PROBES = [
     # ---- published metric naming and conformance ---------------------------------
     ("percentile-metric-instance", "Q-31",
      f'SELECT "Fund Category" AS c, "Median 1-Year Return_instance_0.5" AS m FROM {M} '
-     f'GROUP BY "Fund Category" LIMIT 3', "refused",
-     "every percentile metric in the catalog is unexecutable"),
+     f'GROUP BY "Fund Category" LIMIT 3', "accepted",
+     "a percentile metric executes under its _instance_<q> name"),
 
     ("percentile-metric-plain-name", "notes",
      f'SELECT "Median 1-Year Return" FROM {M}', "refused",
@@ -207,13 +208,13 @@ PROBES = [
 
     ("count-distinct-with-measure-predicate", "Q-15",
      f'SELECT "Fund Family" AS f, COUNT(DISTINCT "Fund Ticker") AS n FROM {M} '
-     f'GROUP BY "Fund Family" HAVING "Average Alpha 3Y" > 0 LIMIT 5', "refused",
-     "COUNT(DISTINCT dim) returns null when combined with a measure predicate"),
+     f'GROUP BY "Fund Family" HAVING "Average Alpha 3Y" > 0 LIMIT 5', "accepted",
+     "COUNT(DISTINCT dim) returns per-group counts under a measure predicate"),
 
     ("dim-filter-in-subquery", "Q-05",
      f'SELECT tk FROM (SELECT "Fund Ticker" AS tk FROM {M} '
-     f'WHERE "Fund Category" = \'Large Blend\') t LIMIT 3', "refused",
-     "a dimension filter inside a subquery is rejected"),
+     f'WHERE "Fund Category" = \'Large Blend\') t LIMIT 3', "accepted",
+     "a dimension filter inside a subquery is accepted"),
 
     ("flag-equals-integer", "Q-10",
      f'SELECT "Fund Ticker" AS tk FROM {M} WHERE "Has Risk Metrics Record" = 1 LIMIT 3', "refused",
@@ -223,6 +224,11 @@ PROBES = [
 
 # Silent-wrongness probes: nothing errors, so the verdict comes from the dispatched SQL
 # or from two results that should agree and do not.
+# Each function reports HOLDS when the DEFECT reproduces. The names in FIXED_SILENT were
+# fixed by engine develop 43.0.0-3252 (2026-12-15), so for them the shipped claim is "fixed"
+# and main() inverts the verdict: a regression shows up as CHANGED.
+FIXED_SILENT = {"offset-dropped", "nulls-order", "inner-orderby-no-limit", "scalar-subquery-per-row",
+                "measure-float8", "union-branch-order", "window-grain-flat"}
 def p_offset(cli):
     """Q-22: OFFSET is dropped from the dispatch entirely."""
     base = (f'SELECT tk FROM (SELECT "Fund Ticker" AS tk, "Alpha 3Y" AS a FROM {M} '
@@ -303,14 +309,17 @@ def p_cross_dataset_filter(cli):
 
 def p_scalar_subquery(cli):
     """Q-26/Q-20: a whole-population scalar subquery is inlined as a per-row value."""
-    sql = (f'SELECT "Fund Ticker" AS tk, "Alpha 3Y" AS a, (SELECT "Average Alpha 3Y" FROM {M}) '
-           f'AS pop FROM {M} WHERE "Fund Ticker" IN (\'SPY\',\'QQQ\')')
+    # Written directly over the model the engine refuses this with a message giving the
+    # working shape: the enclosing model reference must be a derived table.
+    sql = (f'SELECT m.tk, m.a, (SELECT "Average Alpha 3Y" FROM {M}) AS pop FROM '
+           f'(SELECT "Fund Ticker" AS tk, "Alpha 3Y" AS a FROM {M} '
+           f'WHERE "Fund Ticker" IN (\'SPY\',\'QQQ\') GROUP BY "Fund Ticker", "Alpha 3Y") m')
     res, _ = run(cli, sql)
     try:
         rows = json.loads(re.search(r"\[.*\]", body(res), re.S).group(0))
     except Exception:                                        # noqa: BLE001
         return "ERROR", body(res)[:160]
-    per_row = all(abs(r["pop"] - r["a"]) < 1e-3 for r in rows if r.get("a") is not None)
+    per_row = all(abs(float(r["pop"]) - float(r["a"])) < 1e-3 for r in rows if r.get("a") is not None)
     return ("HOLDS" if per_row else "CHANGED",
             "the population value equals each row's own value" if per_row
             else f"population value is independent of the row: {rows}")
@@ -440,7 +449,9 @@ def main():
             verdict, detail = fn(cli)
         except Exception as e:                               # noqa: BLE001
             verdict, detail = "ERROR", str(e)[:160]
-        print(f"{name:38} {ident:22} {'silent':9} {'':9} {verdict}  {detail}")
+        if name in FIXED_SILENT:
+            verdict = {"CHANGED": "HOLDS", "HOLDS": "CHANGED"}.get(verdict, verdict)
+        print(f"{name:38} {ident:22} {'fixed' if name in FIXED_SILENT else 'silent':9} {'':9} {verdict}  {detail}")
         if verdict != "HOLDS":
             changed.append((name, ident, claim, detail))
 
