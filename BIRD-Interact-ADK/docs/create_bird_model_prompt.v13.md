@@ -2032,8 +2032,9 @@ this list current in `ENGINE_NOTES`.
   misses all of these. In a shared repo, also assert that no `unique_name` or `label` collides with
   a **sibling model**; print only the colliding strings so the check does not put another model's
   design in your context.
-- **Assert discoverability at build time, not only at acceptance.** Keep a list of the question
-  wordings the task set uses and fail the build if any matches no published description. Finding
+- **Assert discoverability at build time, not only at acceptance.** Keep a list of
+  discovery phrases drawn from the KB's terms and each column's own recorded meaning — never from
+  a question (next bullet) — and fail the build if any matches no published description. Finding
   these one at a time as they surface is slow and repeats: the same class recurred on three
   consecutive acceptance runs before it became a build check. The check must **parse the emitted
   YAML and normalise whitespace** — `safe_dump` line-wraps long descriptions at column 100 and the
@@ -2147,7 +2148,8 @@ warehouse SQL for any semi-additive or window-based construct.
    five models being unreachable.
 3. **Discoverability.** Search the deployed model with question-style paraphrases only, never an
    object's own name — take the probe phrases from the task briefs' own `amb_user_query` wordings;
-   the intended object must surface. If not, fix the description.
+   the intended object must surface. If not, fix the description with the KB's words or the
+   column's own meaning, never by copying the question's wording into it.
 4. **Coverage.** One passing query per question shape: group aggregate, filter-by-classification
    then measure, superlative/top-N, cross-fact, entity-level detail, group-relative comparison.
    Close any gap or state explicitly what was left out.
