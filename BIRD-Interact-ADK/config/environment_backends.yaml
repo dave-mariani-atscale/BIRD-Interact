@@ -690,3 +690,26 @@ backends:
         catalog: atscale_catalogs
         schema: bird_models_comodel_kb
         table: Crypto Exchange CoModel KB
+  # First v12 builds vs a fresh CoModel build vs raw (results/build_compare, 2026-12-15).
+  atscale_arm_first:
+    <<: *atscale
+    domains:
+      sports_events:
+        catalog: atscale_catalogs
+        schema: bird_models_first
+        table: Sports Events First
+      crypto_exchange:
+        catalog: atscale_catalogs
+        schema: bird_models_first
+        table: Crypto Exchange First
+  atscale_arm_cmd:
+    <<: *atscale
+    domains:
+      sports_events:
+        catalog: atscale_catalogs
+        schema: bird_models_cmd
+        table: Sports Events CMD
+      crypto_exchange:
+        catalog: atscale_catalogs
+        schema: bird_models_cmd
+        table: Crypto Exchange CMD
