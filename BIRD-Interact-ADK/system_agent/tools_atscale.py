@@ -100,7 +100,7 @@ async def _call(tool_name: str, arguments: dict, tool_context: Optional[ToolCont
     breaker.gate(tool_name)
     try:
         task_id = tool_context.state.get("task_id", "") if tool_context else ""
-        if feedback.enabled() and task_id:
+        if (feedback.enabled() or settings.semantic_memory) and task_id:
             result = await _task_client().acall_tool(task_id, tool_name, arguments)
         else:
             result = await _mcp_client().acall_tool(tool_name, arguments)
@@ -140,7 +140,7 @@ async def list_models(tool_context: ToolContext) -> str:
     if err:
         return err
     args = dict(domain)
-    if settings.list_models_question and tool_context is not None:
+    if (settings.list_models_question or settings.semantic_memory) and tool_context is not None:
         # Question-scoped memory (A/B flag): the server ranks its memory blocks
         # by relevance to the question instead of serving the first EXEMPLARS_K.
         question = tool_context.state.get("user_query", "")
@@ -151,7 +151,30 @@ async def list_models(tool_context: ToolContext) -> str:
         # A model load pre-samples every text dimension in the model; those engine
         # queries are hinted only if this call asks. Same flag as run_query.
         args["disable_aggregates"] = True
-    return await _call("list_models", args, tool_context)
+    result = await _call("list_models", args, tool_context)
+    if settings.semantic_memory and not result.startswith("Error calling"):
+        # The R&D server ended a scoped list_models with its '## Query dialect'
+        # section; on this server the same guidance is the query-dialect skill.
+        # Attach it here so the first call still carries the dialect for one coin.
+        dialect = await _query_dialect(tool_context)
+        if dialect:
+            result = f"{result}\n\n## Query dialect\n{dialect}"
+    return result
+
+
+_DIALECT_SKILL = "query-dialect"
+_dialect_cache: dict = {}
+
+
+async def _query_dialect(tool_context: Optional[ToolContext]) -> str:
+    """The server's query-dialect skill, fetched once per process."""
+    if "text" not in _dialect_cache:
+        text = await _call("get_sml_skills", {"skill_name": _DIALECT_SKILL}, tool_context)
+        if text.startswith("Error calling") or text.lstrip().startswith('{"error"'):
+            logger.warning("query-dialect skill unavailable: %s", text[:200])
+            return ""
+        _dialect_cache["text"] = text
+    return _dialect_cache["text"]
 
 
 async def explore_columns(
@@ -241,7 +264,24 @@ async def explore_columns(
                 "/ column_group, with folder and column_group names taken from "
                 "list_models — or both in the same call, which returns the "
                 "union of the two.")
-    return await _call("explore_columns", {**domain, **args}, tool_context)
+    if not settings.semantic_memory:
+        return await _call("explore_columns", {**domain, **args}, tool_context)
+    # Semantic-memory server contract: the task question rides along so matching query
+    # memories are attached, and a scope plus search_terms is TWO calls there ("EITHER
+    # search_terms OR a structural scope, not both"). The agent was promised the union
+    # for one coin, so issue both here and join them.
+    question = tool_context.state.get("user_query", "") if tool_context is not None else ""
+    extra = {"question": question} if question else {}
+    scope = {k: v for k, v in args.items() if k in ("folder", "role", "column_group")}
+    shared = {k: v for k, v in args.items() if k == "detail"}
+    if "search_terms" in args and scope:
+        searched = await _call(
+            "explore_columns", {**domain, "search_terms": args["search_terms"], **shared, **extra},
+            tool_context)
+        scoped = await _call("explore_columns", {**domain, **scope, **shared}, tool_context)
+        return ("# Columns matching search_terms (model-wide)\n" + searched
+                + "\n\n# Columns in the requested scope\n" + scoped)
+    return await _call("explore_columns", {**domain, **args, **extra}, tool_context)
 
 
 async def focus_columns(columns: List[str], tool_context: ToolContext) -> str:
@@ -278,7 +318,11 @@ async def get_sml_skills(tool_context: ToolContext) -> str:
     Returns:
         The query-construction guide as text.
     """
-    return await _call("get_sml_skills", {"skill_name": _GET_SML_SKILLS_NAME}, tool_context)
+    names = [n.strip() for n in settings.sml_skill_names.split(",") if n.strip()] or [_GET_SML_SKILLS_NAME]
+    if len(names) == 1:
+        return await _call("get_sml_skills", {"skill_name": names[0]}, tool_context)
+    parts = [await _call("get_sml_skills", {"skill_name": n}, tool_context) for n in names]
+    return "\n\n".join(parts)
 
 
 async def run_query(query: str, tool_context: ToolContext) -> str:
@@ -323,6 +367,142 @@ async def run_query(query: str, tool_context: ToolContext) -> str:
     return result
 
 
+# ── Semantic memory (settings.semantic_memory) ──
+# The server's own query memories and notes. Nothing is stored unless the agent
+# saves it, and a memory is private to the token that saved it - every task in a
+# run shares the harness token, so one task's saves are served to the next.
+
+_USER_REACTIONS = ("confirmed", "corrected", "none")
+
+
+def _end_wrapup(tool_context: Optional[ToolContext]) -> None:
+    """A save during the post-acceptance wrap-up ends the task (see
+    callbacks.before_model_callback)."""
+    if tool_context is not None and tool_context.state.get("memory_wrapup_turns") is not None:
+        tool_context.state["task_done"] = True
+
+
+async def memory_search_queries(question: str, tool_context: ToolContext,
+                                objects: Optional[List[str]] = None) -> str:
+    """Find questions already answered on this semantic model, with the SQL that
+    answered each. They are examples to adapt, not answers to copy. list_models
+    and explore_columns already attach the memories matching this task's
+    question; search when you want to try other wording or name columns.
+    Cost: 0.5 bird-coins.
+
+    Args:
+        question: The question to match, in the user's terms.
+        objects: Optional column names the answer would use, to match on too.
+
+    Returns:
+        Matching saved questions with their SQL and approach, or none.
+    """
+    domain, err = _domain_or_error(tool_context)
+    if err:
+        return err
+    args = {"schema": domain["schema"], "table": domain["table"], "question": question}
+    if objects:
+        args["objects"] = objects
+    return await _call("memory_search_queries", args, tool_context)
+
+
+async def memory_search_notes(text: str, tool_context: ToolContext) -> str:
+    """Search the notes recorded about this semantic model: facts and preferences
+    (what a term means, which column a phrase denotes, how the business counts
+    something). list_models, explore_columns and focus_columns already show the
+    notes attached to what they return. Cost: 0.5 bird-coins.
+
+    Args:
+        text: Words to search the notes for.
+
+    Returns:
+        Matching notes, or none.
+    """
+    domain, err = _domain_or_error(tool_context)
+    if err:
+        return err
+    return await _call("memory_search_notes",
+                       {"text": text, "schema": domain["schema"], "table": domain["table"]},
+                       tool_context)
+
+
+async def memory_save_query(question: str, sql: str, tool_context: ToolContext,
+                            approach: str = "", user_reaction: str = "confirmed",
+                            user_words: str = "") -> str:
+    """Save a question and the SQL that answered it, so a later task on this
+    semantic model can reuse the work. Save only an answer that was ACCEPTED by
+    submit_sql and that took real work (several queries, or working out which
+    columns, filters or formula the question meant). Free: 0 bird-coins.
+
+    Args:
+        question: The question the SQL answers, restated briefly so it stands on
+            its own, in the user's terms and with the clarifications the user
+            gave folded in. No results and no method in it.
+        sql: The accepted SQL, exactly as submitted.
+        approach: How the SQL answers the question: the reading of each
+            ambiguous term, the filters, grouping or formula that mattered.
+        user_reaction: "confirmed" (the submission was accepted first time),
+            "corrected" (it was rejected or the user changed the ask, and you
+            fixed it), or "none".
+        user_words: The user's words that settled a reading, quoted; else empty.
+
+    Returns:
+        The saved memory's id, or an error.
+    """
+    domain, err = _domain_or_error(tool_context)
+    if err:
+        return err
+    reaction = (user_reaction or "").strip().lower()
+    if reaction not in _USER_REACTIONS:
+        reaction = "none"
+    args = {"schema": domain["schema"], "table": domain["table"], "question": question,
+            "sql": sql, "user_reaction": reaction}
+    if approach:
+        args["approach"] = approach
+    if user_words:
+        args["user_words"] = user_words
+    result = await _call("memory_save_query", args, tool_context)
+    _end_wrapup(tool_context)
+    return result
+
+
+async def memory_save_note(text: str, tool_context: ToolContext, column: str = "",
+                           user_reaction: str = "none", user_words: str = "") -> str:
+    """Save a fact or preference learned in this task that would help answer
+    later questions on this semantic model: what a business term means here,
+    which column a phrase denotes, a convention the user stated. How the model
+    or the business works, never what the data holds now. Free: 0 bird-coins.
+
+    Args:
+        text: The fact or preference, one or two sentences.
+        column: The exact column name when the note is about one column; empty
+            for a note about the whole semantic model.
+        user_reaction: "confirmed", "corrected" or "none" - what the user did.
+        user_words: The user's words it comes from, quoted; else empty.
+
+    Returns:
+        The saved note's id, or an error.
+    """
+    domain, err = _domain_or_error(tool_context)
+    if err:
+        return err
+    reaction = (user_reaction or "").strip().lower()
+    if reaction not in _USER_REACTIONS:
+        reaction = "none"
+    args = {"text": text, "user_reaction": reaction, "schema": domain["schema"],
+            "table": domain["table"], "level": "object" if column else "semantic_model"}
+    if column:
+        args["column"] = column
+    if user_words:
+        args["user_words"] = user_words
+    result = await _call("memory_save_note", args, tool_context)
+    _end_wrapup(tool_context)
+    return result
+
+
+MEMORY_SAVE_TOOLS = ("memory_save_query", "memory_save_note")
+
+
 # ── Build tool list for ADK Agent (semantic-layer backend) ──
 
 def get_ainteract_tools_atscale():
@@ -339,5 +519,12 @@ def get_ainteract_tools_atscale():
         FunctionTool(ask_user),
         FunctionTool(submit_sql),
     ]
+    if settings.semantic_memory:
+        tools += [
+            FunctionTool(memory_search_queries),
+            FunctionTool(memory_search_notes),
+            FunctionTool(memory_save_query),
+            FunctionTool(memory_save_note),
+        ]
 
     return tools

@@ -78,6 +78,13 @@ backends:
       focus_columns: 0.5
       get_sml_skills: 1.0
       run_query: 1.0
+      # Semantic-memory tools (SEMANTIC_MEMORY=true only; absent from the agent's
+      # tool list otherwise). Saving is free so the coin budget never argues
+      # against recording an accepted answer.
+      memory_search_queries: 0.5
+      memory_search_notes: 0.5
+      memory_save_query: 0.0
+      memory_save_note: 0.0
     # leaderboard_tool_costs (2026-09-11): overrides applied on top of tool_costs
     # ONLY in leaderboard mode (LEADERBOARD_MODE=true), to charge the BIRD
     # submission guidelines' Universal Cost Scheme for custom agents: ask user 2,

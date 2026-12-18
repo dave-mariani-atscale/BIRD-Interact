@@ -259,11 +259,11 @@ def submit_sql(sql: str, tool_context: ToolContext) -> str:
                         except Exception as exc:
                             logger.warning("Phase transition failed for %s: %s", task_id, exc)
                     else:
-                        tool_context.state["task_done"] = True
+                        _finish_task(tool_context)
                 elif phase == 2:
                     tool_context.state["phase2_completed"] = True
                     tool_context.state["phase2_completed_at"] = time.time()
-                    tool_context.state["task_done"] = True
+                    _finish_task(tool_context)
 
             # Build response message
             raw_msg = data.get("message", "")
@@ -309,9 +309,46 @@ def submit_sql(sql: str, tool_context: ToolContext) -> str:
                 parts.append(f"Follow-up question: {data['follow_up_query']}")
             budget = tool_context.state.get("budget_remaining", 0)
             parts.append(f"Budget remaining: {budget} bird-coins")
+            if data.get("passed") and _memory_saves_offered(tool_context):
+                if tool_context.state.get("memory_wrapup_turns") is not None:
+                    parts.append(
+                        "This answer was accepted and the task is complete. Before it ends you "
+                        "have ONE more action, and only memory_save_query or memory_save_note "
+                        "work now (free). If this answer took real work, save it with "
+                        "memory_save_query: the question restated with the user's "
+                        "clarifications folded in, the accepted SQL, and the approach. "
+                        "If it was straightforward, reply 'done' instead.")
+                else:
+                    parts.append(
+                        "This answer was accepted. If it took real work you may save it now "
+                        "with memory_save_query (free) before answering the follow-up.")
             return "\n".join(parts)
     except Exception as e:
         return f"Error: {e}"
+
+
+def _memory_saves_offered(tool_context: ToolContext) -> bool:
+    """True on a semantic-layer session of a SEMANTIC_MEMORY run: the only
+    sessions whose agent holds the memory_save_* tools."""
+    from shared.config import settings as _settings
+    backend = tool_context.state.get("backend") or _settings.environment_backend
+    return bool(_settings.semantic_memory) and backend != "raw"
+
+
+def _finish_task(tool_context: ToolContext) -> None:
+    """End the task after its final accepted submission. Under SEMANTIC_MEMORY
+    the agent first gets a wrap-up of at most MEMORY_WRAPUP_TURNS model turns in
+    which only the memory save tools run (callbacks.py enforces both), because
+    the server stores nothing unless the agent saves it and the agent only now
+    knows the answer was right. Grading, reward and the phase timestamps are
+    already final by this point."""
+    if _memory_saves_offered(tool_context):
+        tool_context.state["memory_wrapup_turns"] = MEMORY_WRAPUP_TURNS
+    else:
+        tool_context.state["task_done"] = True
+
+
+MEMORY_WRAPUP_TURNS = 2
 
 
 # ── Build tool list for ADK Agent ──

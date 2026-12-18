@@ -114,6 +114,16 @@ async def before_model_callback(
             ),
         )
 
+    # SEMANTIC_MEMORY wrap-up (system_agent.tools._finish_task): after the final
+    # accepted submission the agent gets a bounded number of turns to save a memory.
+    # Checked before the budget stop, since an accepted submit may have drained it.
+    wrapup = callback_context.state.get("memory_wrapup_turns")
+    if wrapup is not None and not callback_context.state.get("task_done", False):
+        if wrapup > 0:
+            callback_context.state["memory_wrapup_turns"] = wrapup - 1
+            return None
+        callback_context.state["task_done"] = True
+
     if callback_context.state.get("task_done", False):
         return LlmResponse(
             content=genai_types.Content(
@@ -139,6 +149,13 @@ async def before_tool_callback(
 ) -> dict | None:
     """Deduct budget. Free submit exit when exhausted."""
     tool_name = tool.name if hasattr(tool, "name") else str(tool)
+    if tool_context.state.get("memory_wrapup_turns") is not None:
+        # The task is already graded and complete: nothing but a memory save may
+        # run (a second submit_sql would be graded again).
+        if tool_name not in ("memory_save_query", "memory_save_note"):
+            return {"error": "The task is complete. Only memory_save_query and "
+                             "memory_save_note are available now; otherwise reply 'done'."}
+        return None
     cost = _tool_cost(tool_name, tool_context)
     if cost is None:
         return None

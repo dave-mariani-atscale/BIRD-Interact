@@ -182,6 +182,8 @@ async def run_parallel_evaluation(
                 "grading_corrections": list(active_grading_corrections()),
                 "feedback_memory": settings.feedback_memory,
                 "list_models_question": settings.list_models_question,
+                "semantic_memory": settings.semantic_memory,
+                "sml_skill_names": settings.sml_skill_names,
                 "instruction_file": os.environ.get("ATSCALE_INSTRUCTION_FILE", ""),
                 "harness_error_hints": os.environ.get("HARNESS_ERROR_HINTS", "1"),
                 "environment_backends_file": os.environ.get("ENVIRONMENT_BACKENDS_FILE", "") or "config/environment_backends.yaml",

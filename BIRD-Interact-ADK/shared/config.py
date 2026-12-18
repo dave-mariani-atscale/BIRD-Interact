@@ -280,6 +280,23 @@ class Settings(BaseSettings):
     # means "send no token" - fine when the server has none configured.
     feedback_rater_token: str = ""
 
+    # Semantic memory (2026-12-17, the mcp branch experiments/model-memory-bird-combined):
+    # the server's own query memories and notes (ATSCALE_MCP_MEMORY_ENABLED), which have
+    # no record_feedback path - nothing is stored unless a client calls memory_save_*.
+    # When true: (1) the agent gets memory_search_queries / memory_search_notes /
+    # memory_save_query / memory_save_note; (2) the task question rides on list_models
+    # and explore_columns so the server attaches matching memories; (3) calls ride one
+    # MCP session per task (the server serves each memory once per session); (4) after a
+    # final accepted submission the agent gets a short wrap-up in which only the save
+    # tools work, since otherwise the task ends before it can save what was accepted;
+    # (5) explore_columns splits a scope + search_terms call into the two calls this
+    # server requires. Off preserves prior behavior exactly. Use with FEEDBACK_MEMORY=false.
+    semantic_memory: bool = False
+    # The skill(s) get_sml_skills serves, comma-separated and concatenated. The R&D server
+    # had one `query-semantic-layer` skill; the combined branch splits the guidance
+    # (query-dialect, query-calculations, query-semi-additive).
+    sml_skill_names: str = "query-semantic-layer"
+
     @model_validator(mode="after")
     def _apply_leaderboard_mode(self):
         """Leaderboard mode pins the models. Done here, once, so every reader of
