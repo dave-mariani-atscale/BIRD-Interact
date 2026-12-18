@@ -292,6 +292,13 @@ def submit_sql(sql: str, tool_context: ToolContext) -> str:
             feedback.record_submission_verdict(
                 tool_context.state, sql, bool(data.get("passed")), raw_msg
             )
+            # Semantic memory: a rejected submission is saved as a rejected attempt
+            # against the question it answered (before user_query moves on below).
+            # A query that failed to execute is not a rejected answer.
+            if (not data.get("passed") and "[exec_err_flg]" not in raw_msg
+                    and _memory_saves_offered(tool_context)):
+                from system_agent.tools_atscale import record_rejection
+                record_rejection(tool_context, sql, raw_msg)
             # From here the agent is answering the follow-up, so memory must key
             # on ITS question. Left unchanged, every phase-2 run_query and verdict
             # landed on the phase-1 question: phase-2 rejections polluted the

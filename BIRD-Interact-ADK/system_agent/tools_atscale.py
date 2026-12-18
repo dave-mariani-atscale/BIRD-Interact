@@ -20,6 +20,7 @@ keyed by the task's `db_name` (set in session state at init — see
 orchestrator/ainteract.py's `init_agent_session`).
 """
 
+import asyncio
 import logging
 from typing import List, Optional
 
@@ -361,6 +362,12 @@ async def run_query(query: str, tool_context: ToolContext) -> str:
         question = tool_context.state.get("user_query", "")
         if question:
             args["question"] = question
+    if settings.semantic_memory and tool_context is not None:
+        # Rejected attempts (ATSCALE-59515): with the task question, the server
+        # appends the queries already rejected for it (record_rejection below).
+        question = tool_context.state.get("user_query", "")
+        if question:
+            args["question"] = question
     result = await _call("run_query", args, tool_context)
     if feedback.enabled() and tool_context is not None:
         result = feedback.capture_exchange(tool_context.state, query, result)
@@ -498,6 +505,43 @@ async def memory_save_note(text: str, tool_context: ToolContext, column: str = "
     result = await _call("memory_save_note", args, tool_context)
     _end_wrapup(tool_context)
     return result
+
+
+_REJECTION_TASKS: set = set()
+
+
+def record_rejection(tool_context: ToolContext, sql: str, user_words: str) -> None:
+    """A submission the simulated user just rejected, saved as a rejected query
+    memory (ATSCALE-59515), the way a client application records a thumbs-down.
+    The harness saves it, not the agent: the server matches rejected attempts on
+    the exact question, so it must be the task question run_query passes, and a
+    task that ends on a rejection leaves the agent no turn to save it. Fire and
+    forget on the running loop (submit_sql is sync); costs no coins and no turn;
+    the per-task MCP session lock orders it before the task's next call."""
+    if not settings.semantic_memory or _backend_name(tool_context) == "raw":
+        return
+    domain, err = _domain_or_error(tool_context)
+    question = tool_context.state.get("user_query", "")
+    task_id = tool_context.state.get("task_id", "")
+    if err or not (question and task_id and sql.strip()):
+        return
+    args = {"schema": domain["schema"], "table": domain["table"], "question": question,
+            "sql": sql, "user_reaction": "rejected", "user_words": (user_words or "")[:300]}
+
+    async def _save() -> None:
+        try:
+            out = await _task_client().acall_tool(task_id, "memory_save_query", args)
+            logger.info("rejected attempt saved for %s: %s", task_id, out[:120])
+        except Exception as exc:  # memory must never fail the task
+            logger.warning("rejected attempt not saved for %s: %s", task_id, exc)
+
+    try:
+        task = asyncio.get_running_loop().create_task(_save())
+    except RuntimeError as exc:
+        logger.warning("rejected attempt not saved for %s: %s", task_id, exc)
+        return
+    _REJECTION_TASKS.add(task)
+    task.add_done_callback(_REJECTION_TASKS.discard)
 
 
 MEMORY_SAVE_TOOLS = ("memory_save_query", "memory_save_note")
