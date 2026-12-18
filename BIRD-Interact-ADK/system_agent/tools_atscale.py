@@ -40,7 +40,7 @@ from shared.mcp_client import (
 
 logger = logging.getLogger(__name__)
 
-_GET_SML_SKILLS_NAME = "query-semantic-layer"
+_GET_SML_SKILLS_NAME = "query-dialect"  # 2026-12-17: query-semantic-layer gone from bfb7e342 (B-114)
 
 
 def _get_db_name(tool_context: Optional[ToolContext]) -> str:
@@ -218,8 +218,10 @@ async def explore_columns(
     # multi-word string matches far too much: "premium fund" returns 86,794
     # chars of unranked catalog where ["premium fund"], searched as one phrase,
     # returns 1,335 with the right column first. Coerce to a single phrase.
+    # 2026-12-17: models also send one comma-joined string ("winner, race winner, ...");
+    # as one phrase it matches nothing (7 of 11 calls in a smoke task). Split on commas.
     if isinstance(search_terms, str):
-        search_terms = [search_terms]
+        search_terms = [t.strip() for t in search_terms.split(",") if t.strip()] or [search_terms]
     args = {"search_terms": search_terms, "folder": folder, "role": role,
             "column_group": column_group}
     # The three scopes take a list or a bare string on the server since
@@ -241,6 +243,15 @@ async def explore_columns(
                 "/ column_group, with folder and column_group names taken from "
                 "list_models — or both in the same call, which returns the "
                 "union of the two.")
+    if "search_terms" in args and set(args) & {"folder", "role", "column_group"}:
+        # 2026-12-17: the bfb7e342 server rejects terms + scope in one call ("EITHER ... OR"),
+        # which this docstring has always promised as a union; agents kept sending it. Make
+        # both calls and join them: still one tool call, one coin.
+        terms = {k: v for k, v in args.items() if k in ("search_terms", "detail")}
+        scope = {k: v for k, v in args.items() if k != "search_terms"}
+        a = await _call("explore_columns", {**domain, **scope}, tool_context)
+        b = await _call("explore_columns", {**domain, **terms}, tool_context)
+        return f"{a}\n\n{b}"
     return await _call("explore_columns", {**domain, **args}, tool_context)
 
 

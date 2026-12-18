@@ -107,10 +107,10 @@ ATSCALE_API_TOKEN="$TOKEN" \
 echo
 echo "=== post-deploy gate (wait first: atscale-deploy can kill the engine AFTER reporting success, E-14) ==="
 python3 -c "import time; time.sleep(120)"
-unset ARM_MCP_URL
+export ARM_MCP_URL="${ARM_MCP_URL:-http://localhost:3003/mcp}"  # 2026-12-17: :3004 not running; build compare v3 checks :3003
 MCP_PY="$HOME/go/src/github.com/AtScaleInc/mcp-b2-arm/.venv/bin/python"
 MCP_CALL="$HOME/go/src/github.com/AtScaleInc/mcp/plans/sml-reference-model-arms/tools/mcp_call.py"
-out="$("$MCP_PY" "$MCP_CALL" list_models "{\"catalog\": \"$CATALOG\", \"force_refresh\": true}" 2>&1)" || true
+out="$("$MCP_PY" "$MCP_CALL" list_models "{\"catalog\": \"atscale_catalogs\", \"schema\": \"$CATALOG\", \"force_refresh\": true}" 2>&1)" || true
 printf '%s\n' "$out" | head -20
 n="$(printf '%s\n' "$out" | grep -c "$MODEL_NAME" || true)"
 [ "$n" -ge 1 ] || { echo "FAIL: list_models on $CATALOG does not return $MODEL_NAME"; exit 1; }
