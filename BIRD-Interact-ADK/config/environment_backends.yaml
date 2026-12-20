@@ -7,6 +7,10 @@
 # through that semantic layer's MCP server instead — see
 # system_agent/tools_atscale.py.
 #
+# The services read this file once, at startup. After adding a backend, run
+# scripts/start_services.sh again, or every task fails with a 500 at
+# init_session ("Unknown environment backend").
+#
 # `tools_module` / `tools_factory` name the Python module and factory
 # function that returns this backend's ADK tool list (dynamically imported by
 # system_agent.agent.build_agent() via shared.environment_backends
@@ -735,3 +739,17 @@ backends:
         catalog: atscale_catalogs
         schema: bird_models_cmdx
         table: Crypto Exchange CMDX
+  atscale_cfa:
+    <<: *atscale
+    domains:
+      sports_events:
+        catalog: atscale_catalogs
+        schema: bird_models_cfa
+        table: Sports Events CFA
+  atscale_cfb:
+    <<: *atscale
+    domains:
+      sports_events:
+        catalog: atscale_catalogs
+        schema: bird_models_cfb
+        table: Sports Events CFB
