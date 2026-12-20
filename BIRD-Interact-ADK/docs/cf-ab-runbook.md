@@ -1,0 +1,81 @@
+# Context Flow A/B builds: runbook
+
+How to build two CoModel models of one BIRD database from two versions of a Context Flow
+sheet, deploy them, and score them. Scripts: `scripts/cf_ab/`. First used for the CF-tips
+test (tracker row `ARM-CF-TIPS`, 2026-12-18/19, sports_events). Every fix that test needed
+is in the scripts or below; nothing depends on anyone remembering it.
+
+## Once per machine
+
+| What | Check | Fix |
+|---|---|---|
+| comodel CLI | `~/.cache/bc3/cmdx-venv/bin/comodel doctor` passes | `comodel login` |
+| Canary agent LLM (B8 step 3 publishes a draft through Canary) | `comodel canary doctor`: `agent_llm` pass. `build.sh` stops if the doctor reports an error | Set `ATSCALE_MCP_CANARY_LLM_MODEL` and its key on the MCP service, then recreate it (below) |
+| `run_warehouse_query` (designer measures; B8 step 5 parity) | it returns rows on connection `bird_<db>` | `scripts/add_golden_subgroups.sh` (needs `~/.cache/bc3/bird_reader.pw`) |
+| MCP server entry | `~/.claude.json` has `mcpServers["atscale-local"]` | `build.sh` copies only that entry into a 600 file for the build |
+
+**Canary LLM.** In the compose override that defines the `mcp` service, add:
+
+```yaml
+      ATSCALE_MCP_CANARY_LLM_MODEL: anthropic/claude-sonnet-5.5
+      ATSCALE_MCP_CANARY_ANTHROPIC_API_KEY: "${CANARY_ANTHROPIC_API_KEY:-}"
+```
+
+Put `CANARY_ANTHROPIC_API_KEY=<key>` in the compose `.env`, then
+`docker compose -p development-compose -f docker-compose.yml -f <override> up -d --no-deps mcp`.
+The key is billed only when a Canary suite runs; publishing a draft calls no LLM. Without the
+LLM, `publish-draft` fails with 503 `CANARY_UNREACHABLE`. Workaround:
+`publish-draft --publisher atscale-kc-admin`. Reference: `AtScaleInc/mcp`
+`docs/guides/enabling-comodel-and-canary.md`.
+
+## Steps
+
+1. **Sheets and inputs.** Put the two sheet versions in `$CF_WORK/sheets/{A,B}` and the brief
+   (`inputs/brief/task_brief.json`, passed the firewall) and `inputs/deleted_ids.txt` beside them.
+   For the AO bundle, run `scripts/cf_ab/ao_seed.py --export-only --keep-samples` into
+   `$CF_WORK/ao_bundle_samples/`. `CF_WORK` defaults to `results/cf_tips_ab`.
+2. **Repos.** Run `scripts/cf_ab/setup_repo.sh a`, then `... b`. This creates
+   `diannewood/bird-models-cf{a,b}` with the inputs and the project permissions: MCP tools,
+   canary publish/remove-draft only, `shasum`, the designer's `run_warehouse_query`, and the
+   A10 gate in `tools/`.
+3. **Build.** Run `scripts/cf_ab/build.sh a 14 b1`, then `... b 14 b1`, one at a time. Each is
+   fenced and headless (Sonnet driver, Fable designer). Each prints its status, its cost and a
+   `session_id`.
+4. **If a build stops early.** `error_max_budget_usd` means it ran out of money; any other stop
+   comes before B8 is done. Resume with
+   `RESUME=<session_id> RESUME_PROMPT=scripts/cf_ab/resume.md scripts/cf_ab/build.sh a 4 r1`.
+5. **Audit and compare.** Run `scripts/cf_ab/audit_session.py cfa $CF_WORK/cfa.b1.json` (exit 1
+   on a fenced path, another model, or a forbidden comodel command), then
+   `scripts/cf_ab/inventory.py <repo>/sports_events` for each arm.
+6. **Deploy, one arm at a time.**
+   `SML_SUBDIR=sports_events scripts/deploy_models_arm.sh cfa "Sports Events CFA"`. It runs
+   the A8 and A10 gates and restarts the engine for about a minute.
+7. **Backend.** Add `atscale_cf<v>` to `config/environment_backends.yaml` if it is missing, then
+   run **`scripts/start_services.sh`**. The services read that file only at startup.
+8. **Score (Sonnet only).**
+   `.venv-adk/bin/python -m orchestrator.runner --mode a-interact --databases sports_events --backend atscale_cfa --tasks <list> --repeat 2 --concurrency 4 --output $CF_WORK/eval_cfa.json`.
+   Score only the tasks where the two models differ (`M_` tasks never run on atscale).
+9. **Undeploy.** Run
+   `~/go/src/github.com/AtScaleInc/bird-atscale-models/utilities/undeploy_catalog.sh bird_models_cfa`,
+   then deploy and score the other arm.
+
+## Known failures
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Build ends after a few dollars with questions for the user | headless driver stopped to ask | the driver now forbids asking. Resume with `resume.md` |
+| `error_max_budget_usd` | cap too low: 12-19 builds cost $9 to $13.50 | default cap is now 14 |
+| `publish-draft` 503 `CANARY_UNREACHABLE` | Canary has no agent LLM | "Canary LLM" above |
+| Fixer refused `shasum` | not allowed in the project | `setup_repo.sh` allows it |
+| A10 FAIL at deploy | a masked KB cut-off is published | the build now runs the gate in B8 step 7. Fix the model, never the gate. `SKIP_A10=1` deploys anyway, only if the run drops every task the gate names |
+| A10 NAMED fires on a masked term that has no number | gate false positive, fixed 12-20 in `bird-models-v12` `eb37f9e` | update that checkout |
+| Every task 500 at `init_session`, "Unknown environment backend" | backend added while services ran | `scripts/start_services.sh`. Move the empty result files aside |
+| `sml-cli validate` cannot find `catalog.yml` | catalog sits in a subfolder | `SML_SUBDIR=<db>` |
+
+## Versions used on 2026-12-19
+
+| Component | Version |
+|---|---|
+| MCP | `ghcr.io/atscaleinc/mcp:model-memory-bird-combined-bfb7e342` (reports `dev`) |
+| comodel CLI | 0.3.0 |
+| Engine | `engine:develop` 43.0.0-3252 (`72fe548`) |
