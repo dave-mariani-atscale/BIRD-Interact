@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: setup_repo.sh <a|b>: creates bird-models-cf<v> (sports_events only) from the CMDX project setup (0ed0beb).
+# Usage: setup_repo.sh <arm>: creates bird-models-cf<v> (sports_events only) from the CMDX project setup (0ed0beb).
 set -euo pipefail
 v="$1"; V=$(echo "$v" | tr a-z A-Z)
 S="$(cd "$(dirname "$0")" && pwd)"; ADK="$(cd "$S/../.." && pwd)"
@@ -32,6 +32,8 @@ sed -i '' -e 's#read the files in `context/docs/`,#read the Context Flow sheet a
 jq --arg sh "Read(/$SH/**)" --arg sk "Read(/$SK/**)" --arg cm "Read(/$HOME/.comodel/**)" '.permissions.allow += [$sh, $sk, "Bash(python3:*)",
     "mcp__atscale-local__*", $cm, "Bash(comodel canary publish-draft:*)", "Bash(comodel --json canary publish-draft:*)",
     "Bash(comodel canary remove-draft:*)", "Bash(comodel --json canary remove-draft:*)", "Bash(shasum:*)"]
-  | .permissions.deny -= ["Bash(comodel canary:*)", "Bash(comodel --json canary:*)"]' \
+  | .permissions.deny -= ["Bash(comodel canary:*)", "Bash(comodel --json canary:*)"]
+  | .permissions.deny += ["mcp__atscale-local__memory_search_queries", "mcp__atscale-local__memory_search_notes",
+    "mcp__atscale-local__memory_save_query", "mcp__atscale-local__memory_save_note"]' \
   "$P/.claude/settings.json" > "$P/.claude/settings.tmp" && mv "$P/.claude/settings.tmp" "$P/.claude/settings.json"
 cd "$R" && git init -q -b main && git add -A && git commit -qm "Project setup" && git log --oneline

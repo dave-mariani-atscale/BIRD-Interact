@@ -59,6 +59,28 @@ LLM, `publish-draft` fails with 503 `CANARY_UNREACHABLE`. Workaround:
    `~/go/src/github.com/AtScaleInc/bird-atscale-models/utilities/undeploy_catalog.sh bird_models_cfa`,
    then deploy and score the other arm.
 
+## Catalog-only build (arm `2`, 2026-12-21)
+
+The SML repo starts as `catalog.yml` alone. The catalog names two Context Flows and their inputs: `sql-queries` as a
+no-log build on an Auto Ontology bundle (structure), then `bird` (content). The build creates everything else.
+
+1. Sheets: `results/cf<arm>/sheets/<arm>/{bird,modeling,sql-queries}`; `SOURCES.txt` beside them records their commit.
+2. `scripts/cf_ab/scratch_setup.sh <arm>`: creates `diannewood/bird-models-cf<arm>` with `catalog.yml` only.
+3. `scripts/cf_ab/scratch_inputs.sh <arm>`: writes `~/.cache/bc3/inputs-cf<arm>`: the BIRD files, a fresh brief and
+   deleted ids, and a fresh no-log AO bundle. The seed needs Auto Ontology running (`sql-queries/ao-seed.md`,
+   Prerequisites). `AO_BUNDLE=<dir>` copies an existing bundle instead.
+4. `PROBE=1 scripts/cf_ab/scratch_build.sh <arm>`: isolation check on Haiku, under $0.01. Expected: no instructions,
+   no memory, no memory tools, and the subagents `designer`, `fixer`, `profiler`.
+5. `scripts/cf_ab/scratch_build.sh <arm> 14 b1`: the build. Then steps 5 to 9 above, without `SML_SUBDIR`.
+
+| Item | Where |
+|---|---|
+| Permissions, subagents, split script, A10 gate | `~/.cache/bc3/harness-cf<arm>`, copied from `scripts/cf_ab` at each build; never in the repo |
+| File fence | Denies `~/.claude/projects`, `~/.claude/CLAUDE.md`, the source trees (ADK, AtScaleInc, diannewood, sml-contextflows, Auto Ontology) and every other arm's sheets, inputs and harness |
+| MCP memory | The four `memory_*` tools are denied in the settings and on the command line |
+
+`build.sh` (arms `a`, `b`) has the same fence, deny list and `PROBE=1`.
+
 ## Known failures
 
 | Symptom | Cause | Fix |

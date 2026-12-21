@@ -753,3 +753,10 @@ backends:
         catalog: atscale_catalogs
         schema: bird_models_cfb
         table: Sports Events CFB
+  atscale_cf2:
+    <<: *atscale
+    domains:
+      sports_events:
+        catalog: atscale_catalogs
+        schema: bird_models_cf2
+        table: Sports Events CF2

@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Scan a build's driver + subagent transcripts for fenced paths, comodel memory/canary (but publish/remove-draft) and list_models results naming another model.
 
 Usage: audit_session.py <arm> <build.json>. Prints cost by model and tool calls. Exit 1 on a hit.
@@ -12,14 +13,15 @@ ARM = sys.argv[1]
 out = json.load(open(sys.argv[2]))
 out = out[-1] if isinstance(out, list) else out
 sid = out["session_id"]
-P = os.path.expanduser(f"~/.claude/projects/*bird-models-{ARM}-*/")
+P = os.path.expanduser(f"~/.claude/projects/*bird-models-{ARM}*/")  # -sports-events for a|b, none for a catalog-only arm
 files = glob.glob(f"{P}{sid}.jsonl") + glob.glob(f"{P}{sid}/**/*.jsonl", recursive=True)
 HOME = os.path.expanduser("~")
 G = f"{HOME}/go/src/github.com/"
 OK = [G + f"diannewood/bird-models-{ARM}"]
 OKR = re.compile(re.escape(f"{HOME}/.claude/projects/") + re.escape(f"{G}diannewood/bird-models-{ARM}".replace("/", "-").replace(".", "-")) + r"[\w-]*")
-BAD = re.compile(r"\.claude/(projects|plans|paste-cache)|github\.com/BIRD-Interact|AtScaleInc|diannewood|bird-models-(?!" + ARM + ")|bird_models_(?!" + ARM + ")|psql "
-                 r"|comodel (--json )?(memory |canary (?!publish-draft|remove-draft))")
+BAD = re.compile(r"\.claude/(projects|plans|paste-cache)|github\.com/BIRD-Interact|AtScaleInc|diannewood|bird-models-(?!" + ARM + ")|bird_models_(?!" + ARM + ")|psql ")
+# comodel memory/canary counts only as a command the build ran: prompts and command output mention them in prose.
+CMD = re.compile(r"comodel (--json )?(memory |canary (?!publish-draft|remove-draft))")
 OWN = f"Sports Events {ARM.upper()}"
 names, models_seen = {}, set()
 hits, calls, refused, prompt_text = [], {}, [], [0]
@@ -32,6 +34,8 @@ for f in files:
                 calls[k] = calls.get(k, 0) + 1
                 names[b["id"]] = b["name"]
                 body = b["input"]
+                if b["name"] == "Bash" and CMD.search(str(body.get("command", ""))):
+                    hits.append((os.path.basename(f), "command", body["command"][:160]))
             elif b.get("type") == "tool_result":
                 body = b.get("content")
                 if names.get(b.get("tool_use_id"), "").endswith("list_models"):

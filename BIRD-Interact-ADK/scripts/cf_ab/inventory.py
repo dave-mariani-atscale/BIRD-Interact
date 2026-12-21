@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Inventory of one SML project folder: datasets, dims, metrics, calcs, relationships, model notes. Usage: inventory.py <dir>"""
 import sys, glob, yaml, os
 d = sys.argv[1]

@@ -14,7 +14,7 @@
   the cut-off).
 - This run is headless: nobody answers questions. Never stop to ask. `designer` makes every design decision,
   following the sheet; an open question goes back to it, not into your report.
-- Use the exact `model_unique_name` from `build.yaml`. Do not commit, push, or use `comodel memory`. Of
+- Use the exact `model_unique_name` from `build.yaml`. Do not commit, push, or use `comodel memory` or the MCP `memory_*` tools. Of
   `comodel canary`, use only `publish-draft` (B8 step 3) and `remove-draft`. Run each shell command on its own (no `;`, `&&` or pipes): compound commands are refused.
 - Use the three subagents as assigned, one at a time, and pass them paths, not content. `profiler` explores and profiles
   the warehouse. You then run `comodel scaffold datasets` for the tables. `designer` makes every modeling decision and
