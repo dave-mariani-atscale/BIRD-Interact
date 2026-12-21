@@ -260,6 +260,14 @@ def submit_sql(sql: str, tool_context: ToolContext) -> str:
                             logger.warning("Phase transition failed for %s: %s", task_id, exc)
                     else:
                         _finish_task(tool_context)
+                    # An accepted phase-1 submit that drained the budget ends the
+                    # task at the next model turn ("Budget exhausted"), before the
+                    # agent could save the accepted answer. Start the save wrap-up
+                    # now, as for a final accepted submission: 19 passes went
+                    # unsaved this way in the 12-18 sweep and 4 failed next run.
+                    if (data.get("has_follow_up") and _memory_saves_offered(tool_context)
+                            and tool_context.state.get("budget_remaining", 0) < 0):
+                        _finish_task(tool_context)
                 elif phase == 2:
                     tool_context.state["phase2_completed"] = True
                     tool_context.state["phase2_completed_at"] = time.time()
@@ -305,14 +313,16 @@ def submit_sql(sql: str, tool_context: ToolContext) -> str:
             # phase-1 ledger, and because phase 1 already had an accepted row the
             # ledger went silent for phase 2 entirely. Set AFTER the verdict above,
             # which belongs to the phase-1 question.
-            if data.get("passed") and data.get("phase_completed") == 1 and data.get("has_follow_up"):
+            if (data.get("passed") and data.get("phase_completed") == 1 and data.get("has_follow_up")
+                    and tool_context.state.get("memory_wrapup_turns") is None):
                 tool_context.state["user_query"] = str(data.get("follow_up_query") or "")
             # Clean message for agent
             agent_msg = raw_msg.replace("[exec_err_flg] ", "")
             parts = [agent_msg]
             if data.get("reward", 0) > 0:
                 parts.append(f"Reward: {data['reward']}")
-            if data.get("has_follow_up"):
+            if data.get("has_follow_up") and not (
+                    data.get("passed") and tool_context.state.get("memory_wrapup_turns") is not None):
                 parts.append(f"Follow-up question: {data['follow_up_query']}")
             budget = tool_context.state.get("budget_remaining", 0)
             parts.append(f"Budget remaining: {budget} bird-coins")
