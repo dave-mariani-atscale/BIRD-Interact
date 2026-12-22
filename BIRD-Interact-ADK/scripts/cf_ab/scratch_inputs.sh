@@ -16,6 +16,7 @@ awk '/^```python/{f=1;next} /^```/{if(f)exit} f' "$SH/bird/bird-brief.md" > "$T/
 python3 -I "$T/bird_brief.py" --db sports_events --data "$D/bird_interact_data.jsonl" --out "$IN/brief/task_brief.json" | tee "$T/fw.txt"
 grep -q 'FIREWALL PASS' "$T/fw.txt" || { echo "FAIL: brief firewall"; exit 1; }
 python3 -I "$T/bird_brief.py" --db sports_events --data "$D/bird_interact_data.jsonl" --deleted-ids > "$IN/deleted_ids.txt"
+python3 -I "$T/bird_brief.py" --db sports_events --data "$D/bird_interact_data.jsonl" --withheld-ids --kb "$D/sports_events/sports_events_kb.jsonl" > "$IN/withheld_ids.txt"
 if [ -n "${AO_BUNDLE:-}" ]; then cp "$AO_BUNDLE"/*.yaml "$IN/ao-bundle/"; echo "AO bundle copied from $AO_BUNDLE"
 else
   m=(--column-meanings "$IN/bird-interact-full/sports_events/sports_events_column_meaning_base.json"); [ "${AO_MEANINGS:-1}" = 0 ] && m=()

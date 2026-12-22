@@ -6,23 +6,26 @@ set -u
 v="${1:?arm}"; budget="${2:-14}"; tag="${3:-build}"
 S="$(cd "$(dirname "$0")" && pwd)"; ADK="$(cd "$S/../.." && pwd)"
 G="$HOME/go/src/github.com"; W="${CF_WORK:-$ADK/results/cf$v}"; B3="$HOME/.cache/bc3"
-SH=$B3/contextflows-cf$v; IN=$B3/inputs-cf$v; HD=$B3/harness-cf$v; SK=$B3/src-cmdx/.agents/skills/sml-model-memory
+SH=$B3/contextflows-cf$v; IN=$B3/inputs-cf$v; HD=$B3/harness-cf$v; SK=$HD/sml-model-memory   # SK: a copy without its BIRD parts (readable.py)
 R=$G/diannewood/bird-models-cf$v; P="$HOME/.claude/projects/$(echo "$R" | tr '/.' '--')"
 [ -f "$R/catalog.yml" ] || { echo "FAIL: no $R/catalog.yml (scratch_setup.sh)"; exit 1; }
-[ -n "${PROBE:-}" ] || [ -f "$IN/ao-bundle/bundle.yaml" ] || { echo "FAIL: no inputs in $IN (scratch_inputs.sh)"; exit 1; }
+[ -n "${PROBE:-}" ] || { [ -f "$IN/ao-bundle/bundle.yaml" ] && [ -f "$IN/withheld_ids.txt" ]; } || { echo "FAIL: no inputs in $IN (scratch_inputs.sh)"; exit 1; }
 for x in $(env | grep -oE '^(CLAUDECODE|CLAUDE_CODE_[A-Z_]+|CLAUDE_EFFORT|AI_AGENT|SEMANTIC_LAYER_MCP_TOKEN|ATSCALE_[A-Z_]+)=' | tr -d =); do unset "$x"; done
 export CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
 export PATH="$B3/cmdx-venv/bin:$PATH"
 mkdir -p "$W" "$HD"
 comodel --json canary doctor | jq -e '.status != "error"' > /dev/null || { comodel canary doctor; echo "FAIL: canary doctor"; exit 1; }
 # Harness, outside the repo and outside the fenced trees: permissions, subagents, the split script, the A10 gate.
-cp "$S/split_sml.py" "$S/agents.json" "$G/diannewood/bird-models-v12/utilities/masked_threshold_gate.py" "$HD/"
+cp "$S/split_sml.py" "$S/agents.json" "$S/leak_gate.py" "$S/parity_gate.py" "$S/a10_gate.py" "$HD/"
+# Free check before any spend: everything the build may read is clean of other models and of paths the audit reports.
+python3 "$S/readable.py" "$v" "$B3/src-cmdx/.agents/skills/sml-model-memory" "$G/diannewood/bird-models-v12/utilities/masked_threshold_gate.py" \
+  "$SH" "$HD" "$G/BIRD-Interact/bird_interact_agent/data/bird-interact-full" || { echo "FAIL: a readable file is not clean"; exit 1; }
 sed -e "s#@SH@#$SH#g" -e "s#@SK@#$SK#g" -e "s#@HD@#$HD#g" -e "s#@IN@#$IN#g" -e "s#@HOME@#$HOME#g" "$S/settings_scratch.json" > "$HD/settings.json"
 cat > "$W/fence_cf$v.sb" <<SB
 (version 1)
 (allow default)
-(deny file-read* (subpath "$HOME/.claude/projects") (subpath "$HOME/.claude/plans") (subpath "$HOME/.claude/paste-cache") (subpath "$G/BIRD-Interact") (subpath "$G/AtScaleInc") (subpath "$G/diannewood") (subpath "$G/semanticdatalayer") (subpath "$G/NVIDIA") (regex #"^$B3/(contextflows|inputs|harness)-") (literal "$HOME/.claude/CLAUDE.md"))
-(allow file-read* (subpath "$R") (subpath "$P") (subpath "$SH") (subpath "$IN") (subpath "$HD"))
+(deny file-read* (subpath "$HOME/.claude/projects") (subpath "$HOME/.claude/plans") (subpath "$HOME/.claude/paste-cache") (subpath "$G/BIRD-Interact") (subpath "$G/AtScaleInc") (subpath "$G/diannewood") (subpath "$G/semanticdatalayer") (subpath "$G/NVIDIA") (regex #"^$B3/(contextflows|inputs|harness)-") (subpath "$B3/src-cmdx") (literal "$B3/bird_reader.pw") (literal "$HOME/.claude/CLAUDE.md"))
+(allow file-read* (subpath "$R") (subpath "$P") (subpath "$SH") (subpath "$IN") (subpath "$HD") (subpath "$B3/src-cmdx/plugins/atscale-comodel"))
 (allow file-read-metadata (literal "$HOME/.claude/projects") (literal "$G/diannewood"))
 SB
 MC=$B3/mcp_cf.json; umask 077
@@ -42,3 +45,10 @@ sandbox-exec -f "$W/fence_cf$v.sb" claude -p --model "$model" --output-format js
   < "$prompt" > "$out.json" 2> "$out.stderr"
 echo "cf$v $tag rc=$? start=$start end=$(date +%FT%T)" | tee -a "$W/times.txt"
 jq -r '"\(.subtype) $\(.total_cost_usd) session=\(.session_id)"' "$out.json"
+[ -n "${PROBE:-}" ] && exit 0
+# The gates again, by the harness: the result does not rest on the build's own report.
+KB=$(ls "$IN"/bird-interact-full/*/*_kb.jsonl); rc=0
+python3 "$HD/a10_gate.py" "$HD" "$IN/withheld_ids.txt" --model-dir "$R" --brief "$R/brief/task_brief.json" --kb "$KB" || rc=1
+python3 "$HD/leak_gate.py" --model-dir "$R" --kb "$KB" --withheld "$IN/withheld_ids.txt" || rc=1
+python3 "$HD/parity_gate.py" "$R" || rc=1
+[ $rc = 0 ] && echo "GATES PASS" || { echo "GATES FAIL"; exit 1; }

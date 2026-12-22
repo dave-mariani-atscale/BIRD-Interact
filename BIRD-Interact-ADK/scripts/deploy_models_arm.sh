@@ -79,6 +79,10 @@ done
 echo
 echo "=== A10 masked-threshold gate, per model ==="
 A10_FAILED=0
+A10=("$V12_UTIL/masked_threshold_gate.py")
+# A catalog-only cf build may quote open KB entries that name a withheld one (bird B5): same gate, those quotes left out.
+WITHHELD="$HOME/.cache/bc3/inputs-$ARM/withheld_ids.txt"
+[ -f "$WITHHELD" ] && A10=("$ADK_DIR/scripts/cf_ab/a10_gate.py" "$V12_UTIL" "$WITHHELD")
 for m in */; do
   brief="${m}brief/task_brief.json"
   kb="$ADK_DIR/bird-interact-full/${m%/}/${m%/}_kb.jsonl"
@@ -88,10 +92,10 @@ for m in */; do
   [ -f "$census" ] && CENSUS_ARG=(--census "$census")
   if [ ! -f "$kb" ]; then
     echo "  ${m%/}: no KB at $kb - running with the NUMBER detector OFF"
-    out="$(python3 "$V12_UTIL/masked_threshold_gate.py" --model-dir "${m%/}" \
+    out="$(python3 "${A10[@]}" --model-dir "${m%/}" \
             --brief "$brief" ${CENSUS_ARG+"${CENSUS_ARG[@]}"} 2>&1)" && rc=0 || rc=$?
   else
-    out="$(python3 "$V12_UTIL/masked_threshold_gate.py" --model-dir "${m%/}" \
+    out="$(python3 "${A10[@]}" --model-dir "${m%/}" \
             --brief "$brief" --kb "$kb" ${CENSUS_ARG+"${CENSUS_ARG[@]}"} 2>&1)" && rc=0 || rc=$?
   fi
   printf '%s\n' "$out" | grep -vE "^\s*\[ok\]" | grep -vE "^\s*$" || true

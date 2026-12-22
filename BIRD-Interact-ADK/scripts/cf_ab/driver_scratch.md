@@ -4,12 +4,16 @@
   `@SH@/<kind>/`: read the sheets there and do not clone or fetch anything. The modeling skills they cite are in
   `@SH@/modeling/`, the cited example files in `@SH@/examples/`, and `sml-model-memory` is at `@SK@`. In the model
   file, record each Context Flow entry with the same `source`, commit included. Never run the AO seed yourself.
+- `@IN@/withheld_ids.txt` is the output of `bird-brief.md --withheld-ids`: the withheld entries of bird B5, final.
+  Do not derive the set again; give the path to `designer`.
 - The AtScale MCP tools are available (`mcp__atscale-local__*`), including `run_warehouse_query`, and `comodel db`
   (`keys`, `profile`, `sample`). `run_query` reads a published draft under the `schema` that
   `comodel canary publish-draft` prints. Harness check in bird B8 step 7: also run
-  `python3 @HD@/masked_threshold_gate.py --model-dir . --brief brief/task_brief.json --kb
+  `python3 @HD@/a10_gate.py @HD@ @IN@/withheld_ids.txt --model-dir . --brief brief/task_brief.json --kb
   @IN@/bird-interact-full/sports_events/sports_events_kb.jsonl`; a FAIL goes to `designer` (ship the inputs, never
-  the cut-off).
+  the cut-off). Then run `python3 @HD@/leak_gate.py --model-dir . --kb <the same KB file>
+  --withheld @IN@/withheld_ids.txt`: masked phrases, question text, task ids and withheld entries; a FAIL goes to `designer`, which rewords the text. After step 5, `python3 @HD@/parity_gate.py .` checks
+  that `context/parity.tsv` is complete; a FAIL means step 5 is not finished. Never edit a gate.
 - This run is headless: nobody answers questions. Never stop to ask. `designer` makes every design decision,
   following the sheets; an open question goes back to it, not into your report.
 - Do not commit, push, or use `comodel memory` or the MCP `memory_*` tools. Of `comodel canary`, use only

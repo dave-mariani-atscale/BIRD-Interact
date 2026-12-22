@@ -66,17 +66,22 @@ no-log build on an Auto Ontology bundle (structure), then `bird` (content). The 
 
 1. Sheets: `results/cf<arm>/sheets/<arm>/{bird,modeling,sql-queries}`; `SOURCES.txt` beside them records their commit.
 2. `scripts/cf_ab/scratch_setup.sh <arm>`: creates `diannewood/bird-models-cf<arm>` with `catalog.yml` only.
-3. `scripts/cf_ab/scratch_inputs.sh <arm>`: writes `~/.cache/bc3/inputs-cf<arm>`: the BIRD files, a fresh brief and
-   deleted ids, and a fresh no-log AO bundle. The seed needs Auto Ontology running (`sql-queries/ao-seed.md`,
+3. `scripts/cf_ab/scratch_inputs.sh <arm>`: writes `~/.cache/bc3/inputs-cf<arm>`: the BIRD files, a fresh brief, the
+   deleted ids and the withheld ids, and a fresh no-log AO bundle. The seed needs Auto Ontology running (`sql-queries/ao-seed.md`,
    Prerequisites). `AO_BUNDLE=<dir>` copies an existing bundle instead.
 4. `PROBE=1 scripts/cf_ab/scratch_build.sh <arm>`: isolation check on Haiku, under $0.01. Expected: no instructions,
    no memory, no memory tools, and the subagents `designer`, `fixer`, `profiler`.
-5. `scripts/cf_ab/scratch_build.sh <arm> 14 b1`: the build. Then steps 5 to 9 above, without `SML_SUBDIR`.
+5. `scripts/cf_ab/scratch_build.sh <arm> 14 b1`: the build. It ends with `GATES PASS` or `GATES FAIL`: the script runs
+   all three gates itself, whatever the build reported. Then steps 5 to 9 above, without `SML_SUBDIR`.
 
 | Item | Where |
 |---|---|
 | Permissions, subagents, split script, A10 gate | `~/.cache/bc3/harness-cf<arm>`, copied from `scripts/cf_ab` at each build; never in the repo |
-| File fence | Denies `~/.claude/projects`, `~/.claude/CLAUDE.md`, the source trees (ADK, AtScaleInc, diannewood, sml-contextflows, Auto Ontology) and every other arm's sheets, inputs and harness |
+| File fence | Denies `~/.claude/projects`, `~/.claude/CLAUDE.md`, the source trees (ADK, AtScaleInc, diannewood, sml-contextflows, Auto Ontology), the comodel source `src-cmdx` (its tests hold BIRD solutions) but for its plugin folder, and every other arm's sheets, inputs and harness |
+| Readable-files check | `readable.py`, before every build and probe, no LLM call. Copies `sml-model-memory` with its ETF example turned into a retail one and without `inputs-bird.md`, copies the A10 gate without comments, then fails on any path the audit would report or any BIRD database name |
+| Leakage gate | `leak_gate.py`: masked phrases, question text, task ids, withheld KB entries and their cutoffs. Run by the build (B8 step 7) and again by the script |
+| A10 wrapper | `a10_gate.py`: runs the A10 gate unchanged, but leaves out verbatim quotes of KB entries that are not withheld. The deploy script uses it when the arm has `withheld_ids.txt` |
+| Parity gate | `parity_gate.py`: every metric and calc has a grand total and at least one grouping in `context/parity.tsv`, and none failed. It checks the record, not the numbers |
 | MCP memory | The four `memory_*` tools are denied in the settings and on the command line |
 
 `build.sh` (arms `a`, `b`) has the same fence, deny list and `PROBE=1`.
@@ -90,6 +95,8 @@ no-log build on an Auto Ontology bundle (structure), then `bird` (content). The 
 | `publish-draft` 503 `CANARY_UNREACHABLE` | Canary has no agent LLM | "Canary LLM" above |
 | Fixer refused `shasum` | not allowed in the project | `setup_repo.sh` allows it |
 | A10 FAIL at deploy | a masked KB cut-off is published | the build now runs the gate in B8 step 7. Fix the model, never the gate. `SKIP_A10=1` deploys anyway, only if the run drops every task the gate names |
+| `NOT CLEAN <file>:<line>` before the build starts | a sheet or the skill names a fenced path or another BIRD model | fix the sheet, or add the wording to `SWAP` in `readable.py`. Never loosen the audit pattern |
+| `LEAK FAIL` | a masked phrase, question text or a task id is published | resume: `designer` rewords it. Never the gate |
 | A10 NAMED fires on a masked term that has no number | gate false positive, fixed 12-20 in `bird-models-v12` `eb37f9e` | update that checkout |
 | Every task 500 at `init_session`, "Unknown environment backend" | backend added while services ran | `scripts/start_services.sh`. Move the empty result files aside |
 | `sml-cli validate` cannot find `catalog.yml` | catalog sits in a subfolder | `SML_SUBDIR=<db>` |
