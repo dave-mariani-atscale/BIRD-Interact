@@ -58,9 +58,12 @@ echo "=== validate (run from the repo ROOT: catalog.yml lives here) ==="
 sml-cli validate "$SML_DIR" 2>&1 | tail -3
 
 echo
+# A catalog-only cf build has one model at the repo root; every other arm has one folder per database.
+MODEL_DIRS=(*/); [ -f brief/task_brief.json ] && MODEL_DIRS=(./)
+db_of() { if [ "$1" = ./ ]; then sed -n 's/^label: *//p' catalog.yml; else echo "${1%/}"; fi; }
 echo "=== A8 question-leakage gate, per model ==="
 A8_FAILED=0
-for m in */; do
+for m in "${MODEL_DIRS[@]}"; do
   brief="${m}brief/task_brief.json"
   [ -f "$brief" ] || continue
   allow="${m}generator/leakage_allow.json"
@@ -71,7 +74,7 @@ for m in */; do
     out="$(python3 "$V12_UTIL/question_leakage_gate.py" --model-dir "${m%/}" \
             --brief "$brief" 2>&1)" && rc=0 || rc=$?
   fi
-  printf '  %-34s %s\n' "${m%/}" "$(printf '%s\n' "$out" | tail -1)"
+  printf '  %-34s %s\n' "$(db_of "$m")" "$(printf '%s\n' "$out" | tail -1)"
   [ "$rc" -eq 0 ] || A8_FAILED=1
 done
 [ "$A8_FAILED" -eq 0 ] || { echo "FAIL: a published description quotes a task question - fix before deploying."; exit 1; }
@@ -83,9 +86,9 @@ A10=("$V12_UTIL/masked_threshold_gate.py")
 # A catalog-only cf build may quote open KB entries that name a withheld one (bird B5): same gate, those quotes left out.
 WITHHELD="$HOME/.cache/bc3/inputs-$ARM/withheld_ids.txt"
 [ -f "$WITHHELD" ] && A10=("$ADK_DIR/scripts/cf_ab/a10_gate.py" "$V12_UTIL" "$WITHHELD")
-for m in */; do
+for m in "${MODEL_DIRS[@]}"; do
   brief="${m}brief/task_brief.json"
-  kb="$ADK_DIR/bird-interact-full/${m%/}/${m%/}_kb.jsonl"
+  db="$(db_of "$m")"; kb="$ADK_DIR/bird-interact-full/$db/${db}_kb.jsonl"
   [ -f "$brief" ] || continue
   census="${TASK_CENSUS:-$ADK_DIR/results/bird_full_run_2026-09-06_atscale_n3/docs/census_rev4_final.json}"
   CENSUS_ARG=()

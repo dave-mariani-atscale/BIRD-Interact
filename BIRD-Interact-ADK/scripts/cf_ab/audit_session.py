@@ -19,10 +19,14 @@ HOME = os.path.expanduser("~")
 G = f"{HOME}/go/src/github.com/"
 OK = [G + f"diannewood/bird-models-{ARM}"]
 OKR = re.compile(re.escape(f"{HOME}/.claude/projects/") + re.escape(f"{G}diannewood/bird-models-{ARM}".replace("/", "-").replace(".", "-")) + r"[\w-]*")
-BAD = re.compile(r"\.claude/(projects|plans|paste-cache)|github\.com/BIRD-Interact|AtScaleInc|diannewood|bird-models-(?!" + ARM + ")|bird_models_(?!" + ARM + ")|psql ")
+BAD = re.compile(r"\.claude/(projects|plans|paste-cache)|github\.com/BIRD-Interact|AtScaleInc|diannewood|bird-models-(?!" + ARM + "(?![a-z0-9]))|bird_models_(?!" + ARM + "(?![a-z0-9]))|psql ")
 # comodel memory/canary counts only as a command the build ran: prompts and command output mention them in prose.
 CMD = re.compile(r"comodel (--json )?(memory |canary (?!publish-draft|remove-draft))")
-OWN = f"Sports Events {ARM.upper()}"
+CAT = os.path.expanduser(f"~/go/src/github.com/diannewood/bird-models-{ARM}/catalog.yml")
+own = re.search(r"Name the semantic model (.+)\.$", open(CAT).read(), re.M) if os.path.isfile(CAT) else None
+OWN = own[1] if own else f"Sports Events {ARM.upper()}"  # arms a, b: sports_events only
+DATA = f"{G}BIRD-Interact/bird_interact_agent/data/bird-interact-full"
+TITLES = "|".join(d.replace("_", " ").title() for d in sorted(os.listdir(DATA)) if os.path.isdir(f"{DATA}/{d}"))
 names, models_seen = {}, set()
 hits, calls, refused, prompt_text = [], {}, [], [0]
 for f in files:
@@ -39,7 +43,7 @@ for f in files:
             elif b.get("type") == "tool_result":
                 body = b.get("content")
                 if names.get(b.get("tool_use_id"), "").endswith("list_models"):
-                    for nm in re.findall(r"Sports Events [A-Z0-9]+|Exchange Traded Funds [A-Z0-9]+|Crypto Exchange [A-Z0-9]+", json.dumps(body)):
+                    for nm in re.findall(rf"{re.escape(OWN)}(?![\w])|(?:{TITLES})(?: [A-Z0-9]+\b)?", json.dumps(body)):
                         models_seen.add(nm)
                         if nm != OWN:
                             hits.append((os.path.basename(f), "list_models", nm))
@@ -54,7 +58,7 @@ for f in files:
                 if re.match(r'"(ls|cat|cd) in \'[^\']+\' was blocked', s):
                     refused.append(s[:120]); continue
             for p in OK:
-                s = s.replace(p, "")
+                s = re.sub(re.escape(p) + r"(?![a-z0-9])", "", s)
             # V13: the prompt itself names fenced repos in prose, so a hit inside a tool result is the prompt's own text;
             # only a fenced path in a tool call counts. Counted separately.
             if ARM == "v13b" and b["type"] == "tool_result":

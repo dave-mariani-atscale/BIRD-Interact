@@ -10,7 +10,7 @@
   (`keys`, `profile`, `sample`). `run_query` reads a published draft under the `schema` that
   `comodel canary publish-draft` prints. Harness check in bird B8 step 7: also run
   `python3 @HD@/a10_gate.py @HD@ @IN@/withheld_ids.txt --model-dir . --brief brief/task_brief.json --kb
-  @IN@/bird-interact-full/sports_events/sports_events_kb.jsonl`; a FAIL goes to `designer` (ship the inputs, never
+  @IN@/bird-interact-full/@DB@/@DB@_kb.jsonl`; a FAIL goes to `designer` (ship the inputs, never
   the cut-off). Then run `python3 @HD@/leak_gate.py --model-dir . --kb <the same KB file>
   --withheld @IN@/withheld_ids.txt`: masked phrases, question text, task ids and withheld entries; a FAIL goes to `designer`, which rewords the text. After step 5, `python3 @HD@/parity_gate.py .` checks
   that `context/parity.tsv` is complete; a FAIL means step 5 is not finished. Never edit a gate.

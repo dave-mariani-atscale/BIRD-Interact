@@ -1,8 +1,8 @@
 #!/bin/bash
-# Usage: ao_up.sh: starts what the Auto Ontology seed needs (its store and the LLM proxy) and checks each. No LLM call
+# Usage: ao_up.sh <arm>: starts what the Auto Ontology seed needs (its store and the LLM proxy) and checks each. No LLM call
 # but one 1-token ping. Stop afterwards with: docker stop ao-postgres; pkill -f 'litellm --config'.
 set -euo pipefail
-S="$(cd "$(dirname "$0")" && pwd)"; ADK="$(cd "$S/../.." && pwd)"; . "$S/ao_env.sh"
+v="${1:?arm}"; . "$(dirname "$0")/arm.sh"; . "$S/ao_env.sh"
 docker start ao-postgres > /dev/null
 for i in $(seq 30); do docker exec ao-postgres pg_isready -q -U postgres && break; sleep 1; done
 docker exec ao-postgres pg_isready -U postgres

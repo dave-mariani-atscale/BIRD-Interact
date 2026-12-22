@@ -4,11 +4,9 @@
 # Isolation check (Haiku, no build): PROBE=1 scratch_build.sh <arm>. Resume: RESUME=<session_id> scratch_build.sh <arm> 4 r1
 set -u
 v="${1:?arm}"; budget="${2:-14}"; tag="${3:-build}"
-S="$(cd "$(dirname "$0")" && pwd)"; ADK="$(cd "$S/../.." && pwd)"
-G="$HOME/go/src/github.com"; W="${CF_WORK:-$ADK/results/cf$v}"; B3="$HOME/.cache/bc3"
-SH=$B3/contextflows-cf$v; IN=$B3/inputs-cf$v; HD=$B3/harness-cf$v; SK=$HD/sml-model-memory   # SK: a copy without its BIRD parts (readable.py)
-R=$G/diannewood/bird-models-cf$v; P="$HOME/.claude/projects/$(echo "$R" | tr '/.' '--')"
-[ -f "$R/catalog.yml" ] || { echo "FAIL: no $R/catalog.yml (scratch_setup.sh)"; exit 1; }
+. "$(dirname "$0")/arm.sh"
+W="${CF_WORK:-$ADK/results/cf$v}"; SK=$HD/sml-model-memory   # SK: a copy without its BIRD parts (readable.py)
+P="$HOME/.claude/projects/$(echo "$R" | tr '/.' '--')"
 [ -n "${PROBE:-}" ] || { [ -f "$IN/ao-bundle/bundle.yaml" ] && [ -f "$IN/withheld_ids.txt" ]; } || { echo "FAIL: no inputs in $IN (scratch_inputs.sh)"; exit 1; }
 for x in $(env | grep -oE '^(CLAUDECODE|CLAUDE_CODE_[A-Z_]+|CLAUDE_EFFORT|AI_AGENT|SEMANTIC_LAYER_MCP_TOKEN|ATSCALE_[A-Z_]+)=' | tr -d =); do unset "$x"; done
 export CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
@@ -19,7 +17,7 @@ comodel --json canary doctor | jq -e '.status != "error"' > /dev/null || { comod
 cp "$S/split_sml.py" "$S/agents.json" "$S/leak_gate.py" "$S/parity_gate.py" "$S/a10_gate.py" "$HD/"
 # Free check before any spend: everything the build may read is clean of other models and of paths the audit reports.
 python3 "$S/readable.py" "$v" "$B3/src-cmdx/.agents/skills/sml-model-memory" "$G/diannewood/bird-models-v12/utilities/masked_threshold_gate.py" \
-  "$SH" "$HD" "$G/BIRD-Interact/bird_interact_agent/data/bird-interact-full" || { echo "FAIL: a readable file is not clean"; exit 1; }
+  "$SH" "$HD" "$D" || { echo "FAIL: a readable file is not clean"; exit 1; }
 sed -e "s#@SH@#$SH#g" -e "s#@SK@#$SK#g" -e "s#@HD@#$HD#g" -e "s#@IN@#$IN#g" -e "s#@HOME@#$HOME#g" "$S/settings_scratch.json" > "$HD/settings.json"
 cat > "$W/fence_cf$v.sb" <<SB
 (version 1)
@@ -33,9 +31,9 @@ jq '{mcpServers:{"atscale-local":.mcpServers["atscale-local"]}}' "$HOME/.claude.
 cd "$R" || exit 1
 prompt="$W/cf$v.$tag.prompt.md"; model=sonnet
 if [ -n "${PROBE:-}" ]; then prompt="$S/probe.md"; model=haiku; budget=0.25; tag=probe
-elif [ -n "${RESUME:-}" ]; then sed -e "s#@HD@#$HD#g" -e "s#@IN@#$IN#g" "${RESUME_PROMPT:-$S/resume_scratch.md}" > "$prompt"
+elif [ -n "${RESUME:-}" ]; then sed -e "s#@HD@#$HD#g" -e "s#@IN@#$IN#g" -e "s#@DB@#$DB#g" "${RESUME_PROMPT:-$S/resume_scratch.md}" > "$prompt"
 else { echo "/atscale-comodel:comodel build the semantic model for this project"
-       sed -e "s#@SH@#$SH#g" -e "s#@SK@#$SK#g" -e "s#@HD@#$HD#g" -e "s#@IN@#$IN#g" "$S/driver_scratch.md"; } > "$prompt"; fi
+       sed -e "s#@SH@#$SH#g" -e "s#@SK@#$SK#g" -e "s#@HD@#$HD#g" -e "s#@IN@#$IN#g" -e "s#@DB@#$DB#g" "$S/driver_scratch.md"; } > "$prompt"; fi
 allow="$(jq -r '.permissions.allow | join(",")' "$HD/settings.json")"; deny="$(jq -r '.permissions.deny | join(",")' "$HD/settings.json")"
 out="$W/cf$v.$tag"; start=$(date +%FT%T)
 sandbox-exec -f "$W/fence_cf$v.sb" claude -p --model "$model" --output-format json --max-budget-usd "$budget" \
@@ -47,7 +45,7 @@ echo "cf$v $tag rc=$? start=$start end=$(date +%FT%T)" | tee -a "$W/times.txt"
 jq -r '"\(.subtype) $\(.total_cost_usd) session=\(.session_id)"' "$out.json"
 [ -n "${PROBE:-}" ] && exit 0
 # The gates again, by the harness: the result does not rest on the build's own report.
-KB=$(ls "$IN"/bird-interact-full/*/*_kb.jsonl); rc=0
+KB="$IN/bird-interact-full/$DB/${DB}_kb.jsonl"; rc=0
 python3 "$HD/a10_gate.py" "$HD" "$IN/withheld_ids.txt" --model-dir "$R" --brief "$R/brief/task_brief.json" --kb "$KB" || rc=1
 python3 "$HD/leak_gate.py" --model-dir "$R" --kb "$KB" --withheld "$IN/withheld_ids.txt" || rc=1
 python3 "$HD/parity_gate.py" "$R" || rc=1
