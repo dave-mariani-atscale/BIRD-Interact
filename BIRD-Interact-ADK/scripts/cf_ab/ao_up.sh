@@ -1,6 +1,6 @@
 #!/bin/bash
-# Usage: ao_up.sh <arm>: starts what the Auto Ontology seed needs (its store and the LLM proxy) and checks each. No LLM call
-# but one 1-token ping. Stop afterwards with: docker stop ao-postgres; pkill -f 'litellm --config'.
+# Usage: ao_up.sh <arm>: starts what the Auto Ontology seed needs (its store) and checks the models AO's .env
+# names. No LLM call but one short ping per model. Stop afterwards with: docker stop ao-postgres.
 set -euo pipefail
 v="${1:?arm}"; . "$(dirname "$0")/arm.sh"; . "$S/ao_env.sh"
 docker start ao-postgres > /dev/null
@@ -10,19 +10,15 @@ if [ "$(docker exec ao-postgres psql -U postgres -tAc "select 1 from pg_database
   docker exec ao-postgres psql -U postgres -qc "CREATE DATABASE $POSTGRES_DATABASE"; (cd "$AO" && .venv/bin/alembic upgrade head | tail -1)
 fi
 echo "store: $POSTGRES_DATABASE at $(cd "$AO" && .venv/bin/alembic current 2>/dev/null | tail -1)"
-if ! curl -sf -m 3 http://127.0.0.1:4010/health/liveliness > /dev/null; then
-  OPENAI_API_KEY="$(grep -m1 '^OPENAI_API_KEY=' "$ADK/.env" | cut -d= -f2- | tr -d ' \t"'\''')" LITELLM_MASTER_KEY="$REASONING_API_KEY" \
-    nohup "$AO_LLM_DIR/litellm-venv/bin/litellm" --config "$AO_LLM_DIR/litellm.yaml" --host 127.0.0.1 --port 4010 >> "$AO_LLM_DIR/litellm.log" 2>&1 &
-  disown
-  for i in $(seq 40); do curl -sf -m 2 http://127.0.0.1:4010/health/liveliness > /dev/null && break; sleep 1; done
-fi
-curl -sf -m 5 http://127.0.0.1:4010/health/liveliness > /dev/null && echo "proxy: up on :4010"
-r=$(curl -s -m 60 "$REASONING_ENDPOINT/chat/completions" -H "Authorization: Bearer $REASONING_API_KEY" -H 'Content-Type: application/json' \
-  -d "{\"model\":\"$REASONING_MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply OK\"}],\"max_completion_tokens\":16}")
-echo "$r" | jq -e '.choices[0].message' > /dev/null && echo "llm: $REASONING_MODEL answers" || { echo "FAIL llm: $(echo "$r" | cut -c1-300)"; exit 1; }
-EK="$(grep -m1 '^EMBED_API_KEY=' "$AO/.env" | cut -d= -f2-)"; EE="$(grep -m1 '^EMBED_ENDPOINT=' "$AO/.env" | cut -d= -f2-)"
-e=$(curl -s -m 60 "$EE/embeddings" -H "Authorization: Bearer $EK" -H 'Content-Type: application/json' -d "{\"model\":\"$EMBED_MODEL\",\"input\":[\"ping\"],\"input_type\":\"query\"}") || true
-echo "$e" | jq -e '.data[0].embedding | length > 0' > /dev/null && echo "embed: $EMBED_MODEL answers" || { echo "FAIL embed: $(echo "$e" | cut -c1-300)"; bad=1; }
+for k in REASONING NON_REASONING; do
+  u="$(ao_val ${k}_ENDPOINT)"; m="$(ao_val ${k}_MODEL)"
+  r=$(curl -s -m 60 "${u%/}/chat/completions" -H "Authorization: Bearer $(ao_val ${k}_API_KEY)" -H 'Content-Type: application/json' \
+    -d "{\"model\":\"$m\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply OK\"}],\"max_completion_tokens\":16}") || true
+  echo "$r" | jq -e '.choices[0].message' > /dev/null && echo "llm $k: $m answers" || { echo "FAIL llm $k ($m): $(echo "$r" | cut -c1-300)"; bad=1; }
+done
+u="$(ao_val EMBED_ENDPOINT)"; m="$(ao_val EMBED_MODEL)"
+e=$(curl -s -m 60 "${u%/}/embeddings" -H "Authorization: Bearer $(ao_val EMBED_API_KEY)" -H 'Content-Type: application/json' -d "{\"model\":\"$m\",\"input\":[\"ping\"]}") || true
+echo "$e" | jq -e '.data[0].embedding | length > 0' > /dev/null && echo "embed: $m answers" || { echo "FAIL embed ($m): $(echo "$e" | cut -c1-300)"; bad=1; }
 (cd "$AO" && .venv/bin/python "$S/ao_seed.py" --no-log --schema public --dry-run 2>&1 | tail -6)
-[ -z "${bad:-}" ] || { echo "NOT READY: embedding endpoint"; exit 1; }
+[ -z "${bad:-}" ] || { echo "NOT READY: a model endpoint in $AO/.env"; exit 1; }
 echo "AO READY"

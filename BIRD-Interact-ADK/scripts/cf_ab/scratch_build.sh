@@ -3,7 +3,7 @@
 # as catalog.yml only (scratch_setup.sh), from the inputs of scratch_inputs.sh. Nothing of the harness is in the repo.
 # Isolation check (Haiku, no build): PROBE=1 scratch_build.sh <arm>. Resume: RESUME=<session_id> scratch_build.sh <arm> 4 r1
 set -u
-v="${1:?arm}"; budget="${2:-14}"; tag="${3:-build}"
+v="${1:?arm}"; budget="${2:-18}"; tag="${3:-build}"
 . "$(dirname "$0")/arm.sh"
 W="${CF_WORK:-$ADK/results/cf$v}"; SK=$HD/sml-model-memory   # SK: a copy without its BIRD parts (readable.py)
 P="$HOME/.claude/projects/$(echo "$R" | tr '/.' '--')"

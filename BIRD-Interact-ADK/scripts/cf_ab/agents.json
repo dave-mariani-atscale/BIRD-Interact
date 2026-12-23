@@ -32,8 +32,9 @@
    "Read",
    "Write",
    "Grep",
-   "Glob"
+   "Glob",
+   "mcp__atscale-local__run_warehouse_query"
   ],
-  "prompt": "Explore the warehouse for this project with `comodel db tables`, then for every table `comodel db columns`,\n`comodel db sample` and `comodel db profile` (profiles are saved to `context/profile/`). Run one command at a time.\nThen write `context/profile_report.md`: per table, the row count, likely key and whether it is unique, foreign keys,\ncolumns with nulls, packed columns (JSON or key:value) with their keys, numbers or dates stored as text with their\nformats, and low-cardinality columns with their values. State only what the commands showed; quote exact\nidentifiers and values. Make no modeling decisions.\nReturn the report path and at most 20 lines: tables covered, and anything you could not profile and why."
+  "prompt": "Explore the warehouse for this project with `comodel db tables`, then for every table `comodel db columns`,\n`comodel db sample` and `comodel db profile` (profiles are saved to `context/profile/`). Run one command at a time.\nRead W1 of the warehouse Context Flow sheet you are given. Run `comodel db keys`, then with `run_warehouse_query`, over whole\ntables, check every declared and candidate key: the referenced side unique, NULL count, orphan count. Also get exact row\ncounts and the distinct count of each fact column. Combine checks in one query where you can. Write `context/warehouse-schema.tsv` as W1 says.\nThen write `context/profile_report.md`: per table, the row count, keys and foreign keys with the SQL results above,\ncolumns with nulls, packed columns (JSON or key:value) with their keys, numbers or dates stored as text with their\nformats, and low-cardinality columns with their values. State only what the commands showed; quote exact\nidentifiers and values. Make no modeling decisions.\nReturn the report path and at most 20 lines: tables covered, and anything you could not profile and why."
  }
 }

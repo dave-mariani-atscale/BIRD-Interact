@@ -1,7 +1,7 @@
 #!/bin/bash
 # Usage: scratch_setup.sh <arm> <database> ["Model Name"]: creates diannewood/bird-models-cf<arm> holding catalog.yml only,
 # and the sheet copy the build reads. One arm is one database and one build: letters and digits, e.g. 3solar.
-# The catalog names two Context Flows: sql-queries (no-log build on the AO bundle: structure), then bird (content).
+# The catalog names two Context Flows: warehouse (structure, with the AO bundle), then bird (content).
 # The sheets come from a commit of sml-contextflows, and the catalog pins that commit. SHEETS_REF: default bird-contextflow.
 # Next: ao_up.sh, scratch_inputs.sh, scratch_build.sh, each with <arm>.
 set -euo pipefail
@@ -16,7 +16,7 @@ SHA="$(git -C "$C" rev-parse --short=7 "$REF^{commit}")"
 git -C "$C" fetch -q origin; [ -n "$(git -C "$C" branch -r --contains "$SHA")" ] || { echo "FAIL: sheet commit $SHA is not pushed"; exit 1; }
 [ -d "$SH" ] && chmod -R u+w "$SH"; rm -rf "$SH"; mkdir -p "$SH" "$R"
 # Only what a build reads: TESTING.md and the fixtures tell of earlier builds.
-git -C "$C" archive "$SHA" bird/README.md bird/bird-brief.md sql-queries/README.md sql-queries/ao-seed.md modeling examples | tar -x -C "$SH"
+git -C "$C" archive "$SHA" warehouse/README.md bird/README.md bird/bird-brief.md modeling examples | tar -x -C "$SH"
 U=https://github.com/semanticdatalayer/sml-contextflows
 cat > "$R/catalog.yml" <<YML
 unique_name: ${DB}_catalog
@@ -30,11 +30,11 @@ model_context:
     source: bird_$DB/$DB/public
     instruction: The existing AtScale connection, database and schema the model reads. Start with comodel init . --schema public --database $DB --connection bird_$DB, which keeps this file.
   - source_type: contextflow
-    source: $U/sql-queries#$SHA
-    instruction: Step 1, structure. $IN/ao-bundle is Auto Ontology's reading of the $DB warehouse, with no query log. Follow the sql-queries Context Flow as a no-log build - tables, keys, facts, dimensions and relationships.
+    source: $U/warehouse#$SHA
+    instruction: Step 1, structure. Follow the warehouse Context Flow for the $DB warehouse, which has no query log - tables, keys, facts, dimensions and relationships. The AO bundle is $IN/ao-bundle (read-only).
   - source_type: contextflow
     source: $U/bird#$SHA
-    instruction: Step 2, content. Follow the bird Context Flow on the structure from step 1, with the BIRD-Interact files in $IN/bird-interact-full, the brief $IN/brief/task_brief.json, the deleted ids in $IN/deleted_ids.txt and the withheld ids in $IN/withheld_ids.txt (all read-only) - names, descriptions, metrics and calculations. The brief already passed the firewall - copy it to brief/task_brief.json and never run bird-brief.md (its input is not here). Its never-read and never-publish rules cover the whole build. Finish with bird B8 steps 1 to 7, sql-queries Q8 no-log coverage included, and record each result in the model notes. Name the semantic model $MODEL.
+    instruction: Step 2, content. Follow the bird Context Flow on the structure from step 1, with the BIRD-Interact files in $IN/bird-interact-full, the brief $IN/brief/task_brief.json, the deleted ids in $IN/deleted_ids.txt and the withheld ids in $IN/withheld_ids.txt (all read-only) - names, descriptions, metrics and calculations. The brief already passed the firewall - copy it to brief/task_brief.json and never run bird-brief.md (its input is not here). Its never-read and never-publish rules cover the whole build. Finish with bird B8 steps 1 to 7, warehouse W8 parity and coverage included, and record each result in the model notes. Name the semantic model $MODEL.
 YML
 # Designer scratch, profile samples and comodel init's .claude stay on disk, out of git.
 printf 'design/\ncontext/profile/\n.claude/\n' > "$R/.gitignore"

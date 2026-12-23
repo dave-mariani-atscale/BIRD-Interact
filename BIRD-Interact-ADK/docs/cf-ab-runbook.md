@@ -61,21 +61,22 @@ LLM, `publish-draft` fails with 503 `CANARY_UNREACHABLE`. Workaround:
 
 ## Catalog-only build (any database)
 
-The SML repo starts as `catalog.yml` alone. The catalog names two Context Flows and their inputs: `sql-queries` as a
-no-log build on an Auto Ontology bundle (structure), then `bird` (content). The build creates everything else.
+The SML repo starts as `catalog.yml` alone. The catalog names two Context Flows and their inputs: `warehouse`
+(structure, with an Auto Ontology bundle seeded with no query log), then `bird` (content). The build creates everything else.
 One arm is one database: lower-case letters and digits, e.g. `3solar`. Every script reads the database and the model
 name from the arm's `catalog.yml`. `retail_ops` and `saxo_bank` have no BIRD tasks, so step 3 stops on them.
 
 1. `scripts/cf_ab/scratch_setup.sh <arm> <database> ["Model Name"]`: creates `diannewood/bird-models-cf<arm>` with
    `catalog.yml` only, and copies the sheets from the head of `bird-contextflow` (`SHEETS_REF` for another commit). The
    catalog pins that commit, which must be on GitHub. It prints the backend entry for scoring.
-2. `scripts/cf_ab/ao_up.sh <arm>`: starts Auto Ontology. Last line `AO READY`. Each database has its own store.
+2. `scripts/cf_ab/ao_up.sh <arm>`: starts Auto Ontology. Last line `AO READY`. Each database has its own store. The models are
+   the ones in Auto Ontology's `.env`.
 3. `scripts/cf_ab/scratch_inputs.sh <arm>`: writes `~/.cache/bc3/inputs-cf<arm>`: the BIRD files, a fresh brief, the
    deleted ids and the withheld ids, and a fresh no-log AO bundle. `AO_BUNDLE=<dir>` copies an existing bundle of the
    same database instead.
 4. `PROBE=1 scripts/cf_ab/scratch_build.sh <arm>`: isolation check on Haiku, under $0.01. Expected: no instructions,
    no memory, no memory tools, and the subagents `designer`, `fixer`, `profiler`.
-5. `scripts/cf_ab/scratch_build.sh <arm> 14 b1`: the build. It ends with `GATES PASS` or `GATES FAIL`: the script runs
+5. `scripts/cf_ab/scratch_build.sh <arm> 18 b1`: the build. It ends with `GATES PASS` or `GATES FAIL`: the script runs
    all three gates itself, whatever the build reported. `RESUME=<session_id> scripts/cf_ab/scratch_build.sh <arm> 4 r1`
    resumes it.
 6. `scripts/cf_ab/audit_session.py cf<arm> results/cf<arm>/cf<arm>.b1.json` and `scripts/cf_ab/inventory.py <repo>`.

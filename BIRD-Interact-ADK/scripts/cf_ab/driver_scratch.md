@@ -20,7 +20,8 @@
   `publish-draft` and `remove-draft`. Run each shell command on its own (no `;`, `&&` or pipes): compound
   commands are refused.
 - Use the three subagents as assigned, one at a time, and pass them paths, not content. `profiler` explores and
-  profiles the warehouse. You then run `comodel scaffold datasets` for the tables. `designer` makes every modeling
+  profiles the warehouse and collects the evidence of warehouse W1 item 1, `context/warehouse-schema.tsv` included (give
+  it the sheet's path and connection `bird_@DB@`). You then run `comodel scaffold datasets` for the tables. `designer` makes every modeling
   decision and writes the SML (give it `catalog.yml` and the sheet paths; call it once, and a second time only for
   a design question). You then run `python3 @HD@/split_sml.py` from the project root. `fixer` validates and makes
   mechanical fixes, at most 3 fix rounds in total. Do not design or write SML yourself.
