@@ -3,18 +3,21 @@
 # as catalog.yml only (scratch_setup.sh), from the inputs of scratch_inputs.sh. Nothing of the harness is in the repo.
 # Isolation check (Haiku, no build): PROBE=1 scratch_build.sh <arm>. Resume: RESUME=<session_id> scratch_build.sh <arm> 4 r1
 set -u
-v="${1:?arm}"; budget="${2:-18}"; tag="${3:-build}"
+v="${1:?arm}"; budget="${2:-30}"; tag="${3:-build}"
 . "$(dirname "$0")/arm.sh"
 W="${CF_WORK:-$ADK/results/cf$v}"; SK=$HD/sml-model-memory   # SK: a copy without its BIRD parts (readable.py)
 P="$HOME/.claude/projects/$(echo "$R" | tr '/.' '--')"
 [ -n "${PROBE:-}" ] || { [ -f "$IN/ao-bundle/bundle.yaml" ] && [ -f "$IN/withheld_ids.txt" ]; } || { echo "FAIL: no inputs in $IN (scratch_inputs.sh)"; exit 1; }
 for x in $(env | grep -oE '^(CLAUDECODE|CLAUDE_CODE_[A-Z_]+|CLAUDE_EFFORT|AI_AGENT|SEMANTIC_LAYER_MCP_TOKEN|ATSCALE_[A-Z_]+)=' | tr -d =); do unset "$x"; done
 export CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
+# No automatic summary (it cost $3.65 after the designer's last file in cf4fake; the context window is 1M). A 1 h cache for the
+# subagents: the designer thinks for longer than the default 5 minutes, and its whole context was then stored again.
+export DISABLE_AUTO_COMPACT=1 CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=1h
 export PATH="$B3/cmdx-venv/bin:$PATH"
 mkdir -p "$W" "$HD"
 comodel --json canary doctor | jq -e '.status != "error"' > /dev/null || { comodel canary doctor; echo "FAIL: canary doctor"; exit 1; }
 # Harness, outside the repo and outside the fenced trees: permissions, subagents, the split script, the A10 gate.
-cp "$S/split_sml.py" "$S/agents.json" "$S/leak_gate.py" "$S/parity_gate.py" "$S/a10_gate.py" "$HD/"
+cp "$S/split_sml.py" "$S/agents.json" "$S/leak_gate.py" "$S/parity_gate.py" "$S/a10_gate.py" "$S/drop_sml.py" "$HD/"
 # Free check before any spend: everything the build may read is clean of other models and of paths the audit reports.
 python3 "$S/readable.py" "$v" "$B3/src-cmdx/.agents/skills/sml-model-memory" "$G/diannewood/bird-models-v12/utilities/masked_threshold_gate.py" \
   "$SH" "$HD" "$D" || { echo "FAIL: a readable file is not clean"; exit 1; }
@@ -47,6 +50,7 @@ jq -r '"\(.subtype) $\(.total_cost_usd) session=\(.session_id)"' "$out.json"
 # The gates again, by the harness: the result does not rest on the build's own report.
 KB="$IN/bird-interact-full/$DB/${DB}_kb.jsonl"; rc=0
 python3 "$HD/a10_gate.py" "$HD" "$IN/withheld_ids.txt" --model-dir "$R" --brief "$R/brief/task_brief.json" --kb "$KB" || rc=1
-python3 "$HD/leak_gate.py" --model-dir "$R" --kb "$KB" --withheld "$IN/withheld_ids.txt" || rc=1
+python3 "$HD/leak_gate.py" --model-dir "$R" --kb "$KB" --withheld "$IN/withheld_ids.txt" > "$out.leak.txt" || rc=1
+cat "$out.leak.txt"; n=$(grep -c UNCHECKED "$out.leak.txt")
 python3 "$HD/parity_gate.py" "$R" || rc=1
-[ $rc = 0 ] && echo "GATES PASS" || { echo "GATES FAIL"; exit 1; }
+[ $rc = 0 ] && echo "GATES PASS$([ "$n" = 0 ] || echo ", $n withheld cutoff(s) UNCHECKED: read them by hand")" || { echo "GATES FAIL"; exit 1; }

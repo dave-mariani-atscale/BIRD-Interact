@@ -77,7 +77,7 @@ name from the arm's `catalog.yml`. `retail_ops` and `saxo_bank` have no BIRD tas
    same database instead.
 4. `PROBE=1 scripts/cf_ab/scratch_build.sh <arm>`: isolation check on Haiku, under $0.01. Expected: no instructions,
    no memory, no memory tools, and the subagents `designer`, `fixer`, `profiler`.
-5. `scripts/cf_ab/scratch_build.sh <arm> 18 b1`: the build. It ends with `GATES PASS` or `GATES FAIL`: the script runs
+5. `scripts/cf_ab/scratch_build.sh <arm> 30 b1`: the build (cap $30). It ends with `GATES PASS` or `GATES FAIL`: the script runs
    all three gates itself, whatever the build reported. `RESUME=<session_id> scripts/cf_ab/scratch_build.sh <arm> 4 r1`
    resumes it.
 6. `scripts/cf_ab/audit_session.py cf<arm> results/cf<arm>/cf<arm>.b1.json` and `scripts/cf_ab/inventory.py <repo>`.
@@ -88,9 +88,11 @@ name from the arm's `catalog.yml`. `retail_ops` and `saxo_bank` have no BIRD tas
 | Permissions, subagents, split script, A10 gate | `~/.cache/bc3/harness-cf<arm>`, copied from `scripts/cf_ab` at each build; never in the repo |
 | File fence | Denies `~/.claude/projects`, `~/.claude/CLAUDE.md`, the source trees (ADK, AtScaleInc, diannewood, sml-contextflows, Auto Ontology), the comodel source `src-cmdx` (its tests hold BIRD solutions) but for its plugin folder, and every other arm's sheets, inputs and harness |
 | Readable-files check | `readable.py`, before every build and probe, no LLM call. Copies `sml-model-memory` with its ETF example turned into a retail one and without `inputs-bird.md`, copies the A10 gate without comments, scans those, the sheets and every harness script, then fails on any path the audit would report or any BIRD database name |
-| Leakage gate | `leak_gate.py`: masked phrases, question text, task ids, withheld KB entries and their cutoffs. Run by the build (B8 step 7) and again by the script |
+| Leakage gate | `leak_gate.py`: masked phrases, question text, task ids, withheld KB entries, and each withheld entry's inputs compared with its numbers. An open entry may state its own cutoff. A withheld entry with no B6 note fails; `UNCHECKED` entries (also counted beside `GATES PASS`) need a look by hand. Run by the build (B8 step 7) and again by the script |
 | A10 wrapper | `a10_gate.py`: runs the A10 gate unchanged, but leaves out verbatim quotes of KB entries that are not withheld. The deploy script uses it when the arm has `withheld_ids.txt` |
-| Parity gate | `parity_gate.py`: every metric and calc has a grand total and at least one grouping in `context/parity.tsv`, and none failed. It checks the record, not the numbers |
+| Parity gate | `parity_gate.py`: `--list` prints the lines `context/parity.tsv` needs, from the model's relationships; without it, the script fails on a missing line, a `fail`, or a gap reason W8 does not list. It checks the record, not the numbers |
+| Deleting an SML file | `drop_sml.py "<path>"`: the build may not run `rm`. `split_sml.py` prints names over 63 characters |
+| Context and cache | `scratch_build.sh` turns automatic summaries off and gives sub-agents a 1-hour prompt cache |
 | MCP memory | The four `memory_*` tools are denied in the settings and on the command line |
 
 The A/B scripts above (`setup_repo.sh`, `build.sh`, arms `a` and `b`) build `sports_events` only. `build.sh` has the same
@@ -101,7 +103,7 @@ deny list and `PROBE=1`, but not the `src-cmdx` fence, the readable-files check 
 | Symptom | Cause | Fix |
 |---|---|---|
 | Build ends after a few dollars with questions for the user | headless driver stopped to ask | the driver now forbids asking. Resume with `resume.md` |
-| `error_max_budget_usd` | cap too low: 12-19 builds cost $9 to $13.50 | default cap is now 14 |
+| `error_max_budget_usd` | cap too low: 12-19 builds cost $9 to $13.50 | default cap is now 30: `cf4fake` cost $25.24 with its resume |
 | `publish-draft` 503 `CANARY_UNREACHABLE` | Canary has no agent LLM | "Canary LLM" above |
 | Fixer refused `shasum` | not allowed in the project | `setup_repo.sh` allows it |
 | A10 FAIL at deploy | a masked KB cut-off is published | the build now runs the gate in B8 step 7. Fix the model, never the gate. `SKIP_A10=1` deploys anyway, only if the run drops every task the gate names |

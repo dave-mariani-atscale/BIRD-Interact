@@ -23,7 +23,7 @@
    "Bash(shasum:*)",
    "Bash(cp:*)",
    "Bash(mkdir brief)",
-   "Bash(mkdir -p brief)",
+   "Bash(mkdir -p brief)", "Bash(mkdir -p brief context)", "Bash(sort -c:*)",
    "Read(./**)",
    "Edit(./**)",
    "Write(./**)",

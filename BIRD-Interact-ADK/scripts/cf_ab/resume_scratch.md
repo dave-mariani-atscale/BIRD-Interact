@@ -8,8 +8,9 @@ Continue the build from where it stands. Do not ask me: the designer makes every
    warehouse W8 step 5 lists). A failing step goes back to `designer` (decision) or `fixer` (mechanical) once.
 4. Step 7 includes `python3 @HD@/a10_gate.py @HD@ @IN@/withheld_ids.txt --model-dir . --brief brief/task_brief.json --kb
    @IN@/bird-interact-full/@DB@/@DB@_kb.jsonl` and `python3 @HD@/leak_gate.py --model-dir . --kb
-   <the same KB file> --withheld @IN@/withheld_ids.txt`. A FAIL goes to `designer`. `python3 @HD@/parity_gate.py .` checks that step 5 is
-   complete; a FAIL means it is not finished. Never edit a gate.
+   <the same KB file> --withheld @IN@/withheld_ids.txt`. A FAIL goes to `designer`. `python3 @HD@/parity_gate.py --list .` prints
+   every line `context/parity.tsv` needs, `python3 @HD@/parity_gate.py .` checks them; a FAIL means step 5 is not finished.
+   Never edit a gate, and never leave out a check to save budget. `python3 @HD@/drop_sml.py "<path>"` deletes an SML file.
 5. Step 6 also runs warehouse W8 step 6, coverage. Report the count of each.
 6. Last, remove the draft with `comodel canary remove-draft <catalog_id>` (the id publish-draft printed).
 Keep your final report short. Report each B8 step as passed, failed or not run, with numbers.
