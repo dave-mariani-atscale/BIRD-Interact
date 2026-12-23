@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The A10 gate (bird-models-v12 masked_threshold_gate.py, unchanged), blind to verbatim quotes of open KB entries.
+"""The A10 gate (masked_threshold_gate.py, unchanged), blind to verbatim quotes of open KB entries.
 
 An entry that is not withheld may be quoted in full (bird B5). A10 fails such a quote when it names a withheld entry
 near a number of its own ("at least 20% higher at a <withheld> circuit"). Every other text is judged as before.

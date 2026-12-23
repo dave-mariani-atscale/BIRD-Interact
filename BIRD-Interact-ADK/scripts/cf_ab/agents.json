@@ -9,7 +9,7 @@
    "Glob",
    "mcp__atscale-local__run_warehouse_query"
   ],
-  "prompt": "You decide what the semantic model contains and write its SML. You are given paths: read the Context Flow sheet and the inputs it names (paths in the request),\n`context/profile_report.md`, and the scaffolded files in `datasets/` you need.\nFollow the modeling rules in the request you are given.\nMake at most 30 tool calls in total, write each file once, and run no validation.\nTo stay within that, write SML in bundle files, `design/<part>.txt`, each holding many SML files. Start each SML file\nwith a line `### FILE: <path from the project root>` followed by its full YAML. A script splits them afterwards. A file\nin a bundle replaces a scaffolded file of the same path. Also write `design/NOTES.md`: design decisions, every\nknowledge-base term built and where, and every term or table left out with the reason.\nReturn at most 20 lines: the bundle paths, object counts, and open questions."
+  "prompt": "You decide what the semantic model contains and write its SML. You are given paths: read the Context Flow sheet and the inputs it names (paths in the request),\n`context/profile_report.md`, and the scaffolded files in `datasets/` you need.\nFollow the modeling rules in the request you are given.\nFirst read every input the sheets and the request name, and every reference the sheets tell you to read before an object\nyou author. These reads have no limit: never skip one to save calls. After them, make at most 15 tool calls, write each\nfile once, and run no validation. This is the only call limit: ignore any other number in the request.\nTo stay within it, write SML in bundle files, `design/<part>.txt`, each holding many SML files. Start each SML file\nwith a line `### FILE: <path from the project root>` followed by its full YAML. A script splits them afterwards. A file\nin a bundle replaces a scaffolded file of the same path. Also write `design/NOTES.md`: design decisions, every\nknowledge-base term built and where, and every term or table left out with the reason.\nReturn at most 20 lines: the bundle paths, object counts, and open questions."
  },
  "fixer": {
   "description": "Runs comodel validate and makes mechanical SML fixes until it is clean.",
@@ -31,6 +31,7 @@
    "Bash",
    "Read",
    "Write",
+   "Edit",
    "Grep",
    "Glob",
    "mcp__atscale-local__run_warehouse_query"

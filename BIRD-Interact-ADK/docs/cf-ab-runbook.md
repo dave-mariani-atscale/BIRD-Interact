@@ -70,9 +70,10 @@ name from the arm's `catalog.yml`. `retail_ops` and `saxo_bank` have no BIRD tas
    `catalog.yml` only, and copies the sheets from the head of `bird-contextflow` (`SHEETS_REF` for another commit). The
    catalog pins that commit, which must be on GitHub. It prints the backend entry for scoring.
 2. `scripts/cf_ab/ao_up.sh <arm>`: starts Auto Ontology. Last line `AO READY`. Each database has its own store. The models are
-   the ones in Auto Ontology's `.env`.
+   the ones in Auto Ontology's `.env`. It also checks the reranker, which is optional: `rerank (optional): down` still ends `AO READY`.
 3. `scripts/cf_ab/scratch_inputs.sh <arm>`: writes `~/.cache/bc3/inputs-cf<arm>`: the BIRD files, a fresh brief, the
-   deleted ids and the withheld ids, and a fresh no-log AO bundle. `AO_BUNDLE=<dir>` copies an existing bundle of the
+   deleted ids and the withheld ids, and a fresh no-log AO bundle. A reranker that is down is skipped, and `bundle.yaml` records `rerank: up` or
+   `skipped`. `bundle_check.py` fails a bundle that holds anything from a query log. `AO_BUNDLE=<dir>` copies an existing bundle of the
    same database instead.
 4. `PROBE=1 scripts/cf_ab/scratch_build.sh <arm>`: isolation check on Haiku, under $0.01. Expected: no instructions,
    no memory, no memory tools, and the subagents `designer`, `fixer`, `profiler`.
@@ -86,7 +87,7 @@ name from the arm's `catalog.yml`. `retail_ops` and `saxo_bank` have no BIRD tas
 |---|---|
 | Permissions, subagents, split script, A10 gate | `~/.cache/bc3/harness-cf<arm>`, copied from `scripts/cf_ab` at each build; never in the repo |
 | File fence | Denies `~/.claude/projects`, `~/.claude/CLAUDE.md`, the source trees (ADK, AtScaleInc, diannewood, sml-contextflows, Auto Ontology), the comodel source `src-cmdx` (its tests hold BIRD solutions) but for its plugin folder, and every other arm's sheets, inputs and harness |
-| Readable-files check | `readable.py`, before every build and probe, no LLM call. Copies `sml-model-memory` with its ETF example turned into a retail one and without `inputs-bird.md`, copies the A10 gate without comments, then fails on any path the audit would report or any BIRD database name |
+| Readable-files check | `readable.py`, before every build and probe, no LLM call. Copies `sml-model-memory` with its ETF example turned into a retail one and without `inputs-bird.md`, copies the A10 gate without comments, scans those, the sheets and every harness script, then fails on any path the audit would report or any BIRD database name |
 | Leakage gate | `leak_gate.py`: masked phrases, question text, task ids, withheld KB entries and their cutoffs. Run by the build (B8 step 7) and again by the script |
 | A10 wrapper | `a10_gate.py`: runs the A10 gate unchanged, but leaves out verbatim quotes of KB entries that are not withheld. The deploy script uses it when the arm has `withheld_ids.txt` |
 | Parity gate | `parity_gate.py`: every metric and calc has a grand total and at least one grouping in `context/parity.tsv`, and none failed. It checks the record, not the numbers |

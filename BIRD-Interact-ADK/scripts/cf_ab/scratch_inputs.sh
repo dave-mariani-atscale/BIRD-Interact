@@ -19,9 +19,13 @@ python3 -I "$T/bird_brief.py" --db $DB --data "$D/bird_interact_data.jsonl" --wi
 if [ -n "${AO_BUNDLE:-}" ]; then cp "$AO_BUNDLE"/*.yaml "$IN/ao-bundle/"; echo "AO bundle copied from $AO_BUNDLE"
 else
   m=(--column-meanings "$IN/bird-interact-full/$DB/${DB}_column_meaning_base.json"); [ "${AO_MEANINGS:-1}" = 0 ] && m=()
+  # Reranker down: point AO at a closed local port, so its call fails at once and AO takes its first candidate term.
+  rr="$(ao_rerank)"; [ "$rr" = up ] || export RERANK_ENDPOINT=http://127.0.0.1:9/v1/rerank; echo "rerank: $rr"
   (cd "$AO" && .venv/bin/python "$S/ao_seed.py" --no-log --schema public "${m[@]}" --keep-samples --reset --out "$IN/ao-bundle") 2>&1 | tee "$IN/ao_seed.log" | tail -5
+  echo "rerank: $([ "$rr" = up ] && echo up || echo skipped)" >> "$IN/ao-bundle/bundle.yaml"
 fi
 for want in "database: $DB" "schema: public"; do grep -qx "$want" "$IN/ao-bundle/bundle.yaml" || { echo "FAIL: bundle is not '$want'"; exit 1; }; done
 grep -q '^log_rows: 0$' "$IN/ao-bundle/bundle.yaml" || { echo "FAIL: bundle is not a no-log bundle"; exit 1; }
-grep -E '^(date|ao_commit|ao_uncommitted_changes|embedded_rows|column_meanings_stamped|dropped_structured_calls):' "$IN/ao-bundle/bundle.yaml"
+python3 "$S/bundle_check.py" "$IN/ao-bundle" || exit 1
+grep -E '^(date|rerank|ao_commit|ao_uncommitted_changes|embedded_rows|column_meanings_stamped|dropped_structured_calls):' "$IN/ao-bundle/bundle.yaml"
 chmod -R a-w "$IN"; rm -rf "$T"; find "$IN" -type f | sort

@@ -19,7 +19,8 @@
 - Do not commit, push, or use `comodel memory` or the MCP `memory_*` tools. Of `comodel canary`, use only
   `publish-draft` and `remove-draft`. Run each shell command on its own (no `;`, `&&` or pipes): compound
   commands are refused.
-- Use the three subagents as assigned, one at a time, and pass them paths, not content. `profiler` explores and
+- Use the three subagents as assigned, one at a time, and pass them paths, not content. Never give one a limit on tool
+  calls: its own prompt has it. `profiler` explores and
   profiles the warehouse and collects the evidence of warehouse W1 item 1, `context/warehouse-schema.tsv` included (give
   it the sheet's path and connection `bird_@DB@`). You then run `comodel scaffold datasets` for the tables. `designer` makes every modeling
   decision and writes the SML (give it `catalog.yml` and the sheet paths; call it once, and a second time only for

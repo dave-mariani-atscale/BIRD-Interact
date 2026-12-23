@@ -19,6 +19,7 @@ done
 u="$(ao_val EMBED_ENDPOINT)"; m="$(ao_val EMBED_MODEL)"
 e=$(curl -s -m 60 "${u%/}/embeddings" -H "Authorization: Bearer $(ao_val EMBED_API_KEY)" -H 'Content-Type: application/json' -d "{\"model\":\"$m\",\"input\":[\"ping\"]}") || true
 echo "$e" | jq -e '.data[0].embedding | length > 0' > /dev/null && echo "embed: $m answers" || { echo "FAIL embed ($m): $(echo "$e" | cut -c1-300)"; bad=1; }
+r="$(ao_rerank)"; echo "rerank (optional): $r"; [ "$r" = up ] || echo "  the seed will skip it"
 (cd "$AO" && .venv/bin/python "$S/ao_seed.py" --no-log --schema public --dry-run 2>&1 | tail -6)
 [ -z "${bad:-}" ] || { echo "NOT READY: a model endpoint in $AO/.env"; exit 1; }
 echo "AO READY"

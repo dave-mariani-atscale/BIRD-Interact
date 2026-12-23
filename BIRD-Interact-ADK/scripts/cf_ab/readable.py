@@ -3,8 +3,8 @@
 
 Copies the sml-model-memory skill into the harness folder without its BIRD parts: its examples come from an earlier
 Exchange Traded Funds model, and inputs-bird.md is replaced by the bird Context Flow. Copies the A10 gate without
-comments and docstrings, which describe earlier models. Then scans the skill, the sheets and the gate for a path the
-audit would report (same pattern as audit_session.py) and the skill and the gate for the name of any BIRD database.
+comments and docstrings, which describe earlier models. Then scans the skill, the sheets and every harness script for a
+path the audit would report (same pattern as audit_session.py), and the skill and the scripts for any BIRD database name.
 Usage: readable.py <arm> <skill source> <a10 gate> <sheets dir> <harness dir> <BIRD data dir>
 """
 import ast
@@ -41,13 +41,14 @@ for n in ast.walk(tree):
 
 BAD = re.search(r'^BAD = re\.compile\((.*)\)$', (pathlib.Path(__file__).parent / "audit_session.py").read_text(), re.M).group(1)
 BAD = re.compile(eval(BAD, {"ARM": arm}))
-dbs = [d.name for d in data.iterdir() if d.is_dir()]
+dbs = [d.name for d in data.iterdir() if d.is_dir() and not d.name.startswith(".")]
 if not dbs:
     sys.exit(f"FAIL: no BIRD databases in {data}")
 DB = re.compile("|".join(re.escape(d).replace("_", "[_ ]") for d in dbs), re.I)
 FUND = re.compile(r"\bfunds?\b|\bETF\b", re.I)  # left over from the example, so SWAP needs a new line
 bad = 0
-for root, pats in ((out, (BAD, DB, FUND)), (hd / gate.name, (BAD, DB)), (sheets, (BAD,))):
+harness = [(p, (BAD, DB)) for p in sorted([*hd.glob("*.py"), hd / "agents.json"])]  # the build may open any of these
+for root, pats in ((out, (BAD, DB, FUND)), *harness, (sheets, (BAD,))):
     for p in [root] if root.is_file() else [q for q in root.rglob("*") if q.is_file()]:
         for i, line in enumerate(p.read_text(errors="replace").splitlines(), 1):
             for m in (r.search(line) for r in pats):
