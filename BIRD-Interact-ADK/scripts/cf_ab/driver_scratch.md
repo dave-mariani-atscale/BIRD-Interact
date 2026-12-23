@@ -11,11 +11,9 @@
   `comodel canary publish-draft` prints. Harness check in bird B8 step 7: also run
   `python3 @HD@/a10_gate.py @HD@ @IN@/withheld_ids.txt --model-dir . --brief brief/task_brief.json --kb
   @IN@/bird-interact-full/@DB@/@DB@_kb.jsonl`; a FAIL goes to `designer` (ship the inputs, never
-  the cut-off). Then run `python3 @HD@/leak_gate.py --model-dir . --kb <the same KB file>
-  --withheld @IN@/withheld_ids.txt`: masked phrases, question text, task ids and withheld entries; a FAIL goes to `designer`, which rewords the text. Before step 5,
-  `python3 @HD@/parity_gate.py --list .` prints every line `context/parity.tsv` needs: use its check names exactly. After
-  step 5, `python3 @HD@/parity_gate.py .` checks the record; a FAIL means step 5 is not finished. Never edit a gate, and never
-  write a file only to satisfy one.
+  the cut-off). The sheets' two check scripts are already extracted: `@HD@/leak_gate.py` (`bird-leakage.md`) and
+  `@HD@/parity_gate.py` (`parity-check.md`). Run them there, as the sheets say, with `--withheld @IN@/withheld_ids.txt`. A FAIL
+  of the leakage check goes to `designer`, which rewords the text. Never edit a gate, and never write a file only to satisfy one.
 - Never leave out or shorten a B8 check to save budget: a run that reaches its budget is resumed.
 - To delete an SML file (the old file after a rename): `python3 @HD@/drop_sml.py "<path>"`. `rm` and `mv` are refused.
   `split_sml.py` prints every name over 63 characters: get shorter ones from `designer` before the first validate.

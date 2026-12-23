@@ -11,7 +11,7 @@ v="${1:?arm}"; . "$(dirname "$0")/arm.sh"
 T=$(mktemp -d); [ -n "${AO_BUNDLE:-}" ] || . "$S/ao_env.sh"   # the seed's environment (ao_up.sh starts the services)
 [ -d "$IN" ] && chmod -R u+w "$IN"; rm -rf "$IN"; mkdir -p "$IN/bird-interact-full/$DB" "$IN/brief" "$IN/ao-bundle"
 cp "$D/$DB/$DB"_{kb.jsonl,column_meaning_base.json,schema.txt} "$IN/bird-interact-full/$DB/"
-awk '/^```python/{f=1;next} /^```/{if(f)exit} f' "$SH/bird/bird-brief.md" > "$T/bird_brief.py"
+py_block "$SH/bird/bird-brief.md" > "$T/bird_brief.py"
 python3 -I "$T/bird_brief.py" --db $DB --data "$D/bird_interact_data.jsonl" --out "$IN/brief/task_brief.json" | tee "$T/fw.txt"
 grep -q 'FIREWALL PASS' "$T/fw.txt" || { echo "FAIL: brief firewall"; exit 1; }
 python3 -I "$T/bird_brief.py" --db $DB --data "$D/bird_interact_data.jsonl" --deleted-ids > "$IN/deleted_ids.txt"

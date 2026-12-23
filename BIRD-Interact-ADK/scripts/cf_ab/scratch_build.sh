@@ -17,7 +17,10 @@ export PATH="$B3/cmdx-venv/bin:$PATH"
 mkdir -p "$W" "$HD"
 comodel --json canary doctor | jq -e '.status != "error"' > /dev/null || { comodel canary doctor; echo "FAIL: canary doctor"; exit 1; }
 # Harness, outside the repo and outside the fenced trees: permissions, subagents, the split script, the A10 gate.
-cp "$S/split_sml.py" "$S/agents.json" "$S/leak_gate.py" "$S/parity_gate.py" "$S/a10_gate.py" "$S/drop_sml.py" "$HD/"
+cp "$S/split_sml.py" "$S/agents.json" "$S/a10_gate.py" "$S/drop_sml.py" "$HD/"
+# The leakage and parity checks are the sheets' own scripts, at the commit the build reads.
+py_block "$SH/bird/bird-leakage.md" > "$HD/leak_gate.py"; py_block "$SH/warehouse/parity-check.md" > "$HD/parity_gate.py"
+for x in leak_gate parity_gate; do [ -s "$HD/$x.py" ] || { echo "FAIL: no $x.py in the sheets at $SH (a commit before 12-23?)"; exit 1; }; done
 # Free check before any spend: everything the build may read is clean of other models and of paths the audit reports.
 python3 "$S/readable.py" "$v" "$B3/src-cmdx/.agents/skills/sml-model-memory" "$G/diannewood/bird-models-v12/utilities/masked_threshold_gate.py" \
   "$SH" "$HD" "$D" || { echo "FAIL: a readable file is not clean"; exit 1; }

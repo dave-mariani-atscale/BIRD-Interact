@@ -14,9 +14,10 @@ C=$G/semanticdatalayer/sml-contextflows; REF="${SHEETS_REF:-bird-contextflow}"
 SHA="$(git -C "$C" rev-parse --short=7 "$REF^{commit}")"
 # The catalog's links must open for whoever reads the model: the commit has to be on GitHub.
 git -C "$C" fetch -q origin; [ -n "$(git -C "$C" branch -r --contains "$SHA")" ] || { echo "FAIL: sheet commit $SHA is not pushed"; exit 1; }
-[ -d "$SH" ] && chmod -R u+w "$SH"; rm -rf "$SH"; mkdir -p "$SH" "$R"
+[ -d "$SH" ] && chmod -R u+w "$SH"; rm -rf "$SH"; mkdir -p "$SH"
 # Only what a build reads: TESTING.md and the fixtures tell of earlier builds.
-git -C "$C" archive "$SHA" warehouse/README.md bird/README.md bird/bird-brief.md modeling examples | tar -x -C "$SH"
+git -C "$C" archive "$SHA" warehouse/README.md warehouse/parity-check.md bird/README.md bird/bird-brief.md bird/bird-leakage.md modeling examples | tar -x -C "$SH"
+mkdir -p "$R"   # last, so that a failed copy of the sheets leaves no half-made arm
 U=https://github.com/semanticdatalayer/sml-contextflows
 cat > "$R/catalog.yml" <<YML
 unique_name: ${DB}_catalog
