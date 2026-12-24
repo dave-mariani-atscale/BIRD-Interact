@@ -80,7 +80,8 @@ name from the arm's `catalog.yml`. `retail_ops` and `saxo_bank` have no BIRD tas
 5. `scripts/cf_ab/scratch_build.sh <arm> 30 b1`: the build (cap $30). It ends with `GATES PASS` or `GATES FAIL`: the script runs
    all three gates itself, whatever the build reported. `RESUME=<session_id> scripts/cf_ab/scratch_build.sh <arm> 4 r1`
    resumes it.
-6. `scripts/cf_ab/audit_session.py cf<arm> results/cf<arm>/cf<arm>.b1.json` and `scripts/cf_ab/inventory.py <repo>`.
+6. `scripts/cf_ab/audit_session.py cf<arm> results/cf<arm>/cf<arm>.b1.json` and `scripts/cf_ab/inventory.py <repo>`. The audit lists
+   memory commands the permissions refused, and does not count them as hits. Its tests: `scripts/cf_ab/tests/test_audit.py`.
 7. Deploy, score and undeploy: steps 6 to 9 above, without `SML_SUBDIR`. The repo needs a GitHub remote first.
 
 | Item | Where |
