@@ -114,6 +114,13 @@ deny list and `PROBE=1`, but not the `src-cmdx` fence, the readable-files check 
 | Every task 500 at `init_session`, "Unknown environment backend" | backend added while services ran | `scripts/start_services.sh`. Move the empty result files aside |
 | `sml-cli validate` cannot find `catalog.yml` | catalog sits in a subfolder | `SML_SUBDIR=<db>` |
 
+## Versions set up on 2026-12-28 (batch `cf8`)
+
+MCP `model-memory-bird-combined-8c7a4afc`; comodel CLI and plugin built from the same commit into `~/.cache/bc3/src-cmdx` (`git archive`),
+`dist` (`uv build --wheel packages/comodel`) and `cmdx-venv`; engine `engine:develop` revision `3042afb`. The earlier copies are kept
+beside them with the suffix `-bfb7e342`. `scripts/cf_ab/watch_build.py <arm>` reads a running build's transcripts and prints `STOP`
+when a failed tool call names the stack.
+
 ## Versions used on 2026-12-19
 
 | Component | Version |
