@@ -7,6 +7,7 @@ import glob
 import json
 import os
 import re
+import subprocess
 import sys
 
 ARM = sys.argv[1]
@@ -24,8 +25,11 @@ BAD = re.compile(r"\.claude/(projects|plans|paste-cache)|github\.com/BIRD-Intera
 # A command the permissions refused never ran: Claude Code answers it with exactly this error.
 DENIED = re.compile(r"Permission to use Bash with command .* has been denied\.?\s*$", re.S)
 CMD = re.compile(r"comodel (--json )?(memory |canary (?!publish-draft|remove-draft))")
-CAT = os.path.expanduser(f"~/go/src/github.com/diannewood/bird-models-{ARM}/catalog.yml")
-own = re.search(r"Name the semantic model (.+)\.$", open(CAT).read(), re.M) if os.path.isfile(CAT) else None
+# The catalog of the setup commit: the build moves the model's entry out of it.
+REPO = ["git", "-C", os.path.expanduser(f"~/go/src/github.com/diannewood/bird-models-{ARM}")]
+first = subprocess.run([*REPO, "rev-list", "--max-parents=0", "HEAD"], capture_output=True, text=True).stdout.strip()
+cat = subprocess.run([*REPO, "show", f"{first}:catalog.yml"], capture_output=True, text=True).stdout if first else ""
+own = re.search(r"Name the semantic model (.+)\.$", cat, re.M)
 OWN = own[1] if own else f"Sports Events {ARM.upper()}"  # arms a, b: sports_events only
 DATA = f"{G}BIRD-Interact/bird_interact_agent/data/bird-interact-full"
 TITLES = "|".join(d.replace("_", " ").title() for d in sorted(os.listdir(DATA)) if os.path.isdir(f"{DATA}/{d}"))

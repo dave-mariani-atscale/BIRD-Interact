@@ -66,9 +66,9 @@ The SML repo starts as `catalog.yml` alone. The catalog names two Context Flows 
 One arm is one database: lower-case letters and digits, e.g. `3solar`. Every script reads the database and the model
 name from the arm's `catalog.yml`. `retail_ops` and `saxo_bank` have no BIRD tasks, so step 3 stops on them.
 
-1. `scripts/cf_ab/scratch_setup.sh <arm> <database> ["Model Name"]`: creates `diannewood/bird-models-cf<arm>` with
-   `catalog.yml` only, and copies the sheets from the head of `bird-contextflow` (`SHEETS_REF` for another commit). The
-   catalog pins that commit, which must be on GitHub. It prints the backend entry for scoring.
+1. `scripts/cf_ab/scratch_setup.sh <arm> <database>`: creates `diannewood/bird-models-cf<arm>` with `catalog.yml` only, and copies
+   the sheets. The catalog is cut from `diannewood/bird-models-cf8/catalog.yml` (see "The single repo"): the Context Flow group and
+   the entry of this model. The group pins the commit of the sheets, which must be on GitHub.
 2. `scripts/cf_ab/ao_up.sh <arm>`: starts Auto Ontology. Last line `AO READY`. Each database has its own store. The models are
    the ones in Auto Ontology's `.env`. It also checks the reranker, which is optional: `rerank (optional): down` still ends `AO READY`.
 3. `scripts/cf_ab/scratch_inputs.sh <arm>`: writes `~/.cache/bc3/inputs-cf<arm>`: the BIRD files, a fresh brief, the
@@ -82,7 +82,31 @@ name from the arm's `catalog.yml`. `retail_ops` and `saxo_bank` have no BIRD tas
    resumes it.
 6. `scripts/cf_ab/audit_session.py cf<arm> results/cf<arm>/cf<arm>.b1.json` and `scripts/cf_ab/inventory.py <repo>`. The audit lists
    memory commands the permissions refused, and does not count them as hits. Its tests: `scripts/cf_ab/tests/test_audit.py`.
-7. Deploy, score and undeploy: steps 6 to 9 above, without `SML_SUBDIR`. The repo needs a GitHub remote first.
+7. `scripts/cf_ab/close.py <arm> <database> <ok|failed> <resumes> "<note>"`: commits the build, writes the ledger row of the batch and runs
+   `cf8_import.py`, which adds the model to the single repo.
+
+`scripts/cf_ab/next.sh <arm> <database>` runs steps 1 to 4. `scripts/cf_ab/post.sh <arm> <tag>` runs step 6 with a level print, a text
+search on the withheld entries and the block-style check.
+
+### The single repo
+
+`diannewood/bird-models-cf8` (local only, no remote) holds every model of the batch, one folder per database, under one `catalog.yml`:
+
+| `model_context` section | Holds |
+|---|---|
+| `groups:` `bird_cf8` | The two Context Flows, shared by every model |
+| `models:` | One entry per model not yet built: the group, its warehouse connection, its inputs folder and its name. The build moves it into the model file |
+
+`cf8_import.py <arm>` copies a committed build into `<database>/`. Unique names must hold for the whole repo, so it renames connections
+(`bird_<database>`), datasets (`<code>_<name>`) and dimensions (`<Code> <name>`) and rewrites every reference. Labels, attributes and
+metrics keep their names, so a query does not change; the new dimension and dataset names show as group headings in
+`explore_columns`. It checks that the data is otherwise identical, that no inline YAML is left and that no name repeats, runs the engine-free
+checks on the whole repo and the engine checks on the new database, then commits. `--dry-run` leaves the repo alone.
+
+`comodel validate` on the whole repo, or several at once, can get the engine killed for memory (exit 137; seen at 3 models with a 13.6 GB
+Docker VM). The engine restarts by itself; until then it answers 502, 503 or "Server not ready".
+
+To deploy and score, the single repo needs a GitHub remote and a backend entry first.
 
 | Item | Where |
 |---|---|
